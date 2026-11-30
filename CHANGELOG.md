@@ -1,3 +1,12 @@
+## v1.8.0 — GUI redesign and quality update
+
+- Replace the placeholder lettermark in the GUI navigation rail with the generated J.A.R.V.I.S. brand artwork used by the Windows executable.
+- Add the same generated brand artwork to the main dashboard hero so the in-app identity matches the taskbar, executable and installer.
+- Keep a safe fallback mark if the optional image library or asset cannot be loaded, so a missing image never prevents the assistant from starting.
+- Update application, build, installer and Windows CI artifact metadata to v1.8.0.
+- Add regression tests confirming the logo asset is loaded in both GUI locations and bundled into the Windows build.
+- The wider dashboard redesign and the ten quality improvements are being developed and tested incrementally; this entry does not claim those remaining items are complete.
+
 ## v1.7.0 — Accurate clock, five new Workspace tools and custom icon
 
 - Time/date questions are answered locally from the Windows system clock, including seconds, weekday, calendar date and local timezone abbreviation; Ollama is not asked to estimate these facts.
