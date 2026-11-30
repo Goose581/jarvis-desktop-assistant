@@ -9,6 +9,11 @@ from tkinter import filedialog, messagebox, ttk
 from pathlib import Path
 from typing import Any
 
+try:
+    from PIL import Image, ImageTk
+except ImportError:  # Keep source-mode startup resilient if Pillow is unavailable.
+    Image = ImageTk = None
+
 import JARVIS as assistant
 import jarvis_workspace as workspace
 import jarvis_model_manager as model_manager
@@ -363,11 +368,26 @@ class JarvisApp:
 
         brand = tk.Frame(sidebar, bg=SIDEBAR)
         brand.pack(fill="x", padx=20, pady=(24, 18))
-        brand_icon = tk.Canvas(brand, width=48, height=48, bg=SIDEBAR, highlightthickness=0)
-        brand_icon.pack(side="left", padx=(0, 11))
-        brand_icon.create_oval(3, 3, 45, 45, fill="#103E59", outline=ACCENT, width=2)
-        brand_icon.create_oval(10, 10, 38, 38, outline=BLUE, width=1)
-        brand_icon.create_text(24, 24, text="J", fill=TEXT, font=("Segoe UI", 18, "bold"))
+        # Use the exact generated brand artwork used by the Windows executable.
+        # Keep a reference on the app so Tkinter does not garbage-collect the image.
+        brand_icon_path = assistant.resource_path(Path("assets") / "jarvis.png")
+        self.brand_logo_image = None
+        if Image is not None and ImageTk is not None:
+            try:
+                with Image.open(brand_icon_path) as source_logo:
+                    logo = source_logo.convert("RGBA").resize((48, 48), Image.Resampling.LANCZOS)
+                self.brand_logo_image = ImageTk.PhotoImage(logo)
+                tk.Label(brand, image=self.brand_logo_image, bg=SIDEBAR, bd=0).pack(
+                    side="left", padx=(0, 11)
+                )
+            except (OSError, ValueError, tk.TclError):
+                self.brand_logo_image = None
+        if self.brand_logo_image is None:
+            brand_icon = tk.Canvas(brand, width=48, height=48, bg=SIDEBAR, highlightthickness=0)
+            brand_icon.pack(side="left", padx=(0, 11))
+            brand_icon.create_oval(3, 3, 45, 45, fill="#103E59", outline=ACCENT, width=2)
+            brand_icon.create_oval(10, 10, 38, 38, outline=BLUE, width=1)
+            brand_icon.create_text(24, 24, text="J", fill=TEXT, font=("Segoe UI", 18, "bold"))
         brand_text = tk.Frame(brand, bg=SIDEBAR)
         brand_text.pack(side="left", fill="y", expand=True)
         tk.Label(brand_text, text="J.A.R.V.I.S.", bg=SIDEBAR, fg=TEXT,
@@ -455,8 +475,21 @@ class JarvisApp:
         hero = tk.Frame(main, bg="#0C2947", highlightbackground="#1A5274", highlightthickness=1)
         hero.grid(row=1, column=0, sticky="ew", padx=26, pady=(0, 14))
         hero.grid_columnconfigure(0, weight=1)
-        hero_copy = tk.Frame(hero, bg="#0C2947")
-        hero_copy.grid(row=0, column=0, sticky="w", padx=20, pady=15)
+        hero_content = tk.Frame(hero, bg="#0C2947")
+        hero_content.grid(row=0, column=0, sticky="w", padx=20, pady=12)
+        self.hero_logo_image = None
+        if Image is not None and ImageTk is not None:
+            try:
+                with Image.open(brand_icon_path) as source_logo:
+                    hero_logo = source_logo.convert("RGBA").resize((76, 76), Image.Resampling.LANCZOS)
+                self.hero_logo_image = ImageTk.PhotoImage(hero_logo)
+                tk.Label(hero_content, image=self.hero_logo_image, bg="#0C2947", bd=0).pack(
+                    side="left", padx=(0, 18)
+                )
+            except (OSError, ValueError, tk.TclError):
+                self.hero_logo_image = None
+        hero_copy = tk.Frame(hero_content, bg="#0C2947")
+        hero_copy.pack(side="left", fill="y", expand=True)
         tk.Label(hero_copy, text="YOUR PERSONAL AI IS READY", bg="#0C2947", fg=ACCENT,
                  font=("Segoe UI", 8, "bold")).pack(anchor="w")
         tk.Label(hero_copy, text="Think. Create. Get things done.", bg="#0C2947", fg=TEXT,
