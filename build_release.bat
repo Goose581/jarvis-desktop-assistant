@@ -30,7 +30,8 @@ if errorlevel 1 (
 
 if not exist "%PYTHON%" (
     echo Creating the project virtual environment...
-    py -3 -m venv .venv >>"%BUILD_LOG%" 2>&1
+    REM Use the Python selected on PATH (for example, setup-python's 3.13 in CI).
+    python -m venv .venv >>"%BUILD_LOG%" 2>&1
     if errorlevel 1 goto :failed
 )
 
