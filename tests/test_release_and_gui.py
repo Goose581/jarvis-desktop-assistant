@@ -321,3 +321,17 @@ class SpotifyGuiTests(unittest.TestCase):
     def test_system_prompt_mentions_spotify_controls(self):
         import JARVIS_GUI as gui
         self.assertIn("control Spotify playback", gui.SYSTEM_PROMPT)
+
+
+class V180BrandingRegressionTests(unittest.TestCase):
+    def test_main_gui_uses_generated_jarvis_logo_asset(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn('Path("assets") / "jarvis.png"', source)
+        self.assertIn("self.brand_logo_image = ImageTk.PhotoImage(logo)", source)
+        self.assertIn("self.hero_logo_image = ImageTk.PhotoImage(hero_logo)", source)
+
+    def test_build_bundles_the_brand_logo_for_the_main_gui(self):
+        build = (PROJECT_ROOT / "build_release.bat").read_text(encoding="utf-8")
+        self.assertIn('--add-data "assets\\jarvis.png;assets"', build)
+        generator = (PROJECT_ROOT / "generate_icon.py").read_text(encoding="utf-8")
+        self.assertIn('ASSETS / "jarvis.png"', generator)
