@@ -1,4 +1,4 @@
-## v1.7.0 — Accurate clock, five new Workspace tools and custom icon
+## v1.8.0 — GUI refresh, reliability improvements and expanded alarm sounds
 
 - Time/date questions are answered locally from the Windows system clock, including seconds, weekday, calendar date and local timezone abbreviation; Ollama is not asked to estimate these facts.
 - Expanded deterministic date/time question recognition to cover weekday and date phrasing.
