@@ -234,7 +234,7 @@ class TimerSoundGuiTests(unittest.TestCase):
         self.assertIn('text="Stop sound"', source)
         self.assertIn('command=assistant.stop_timer_sound', source)
         self.assertIn('timer_sound_enabled=timer_sound_var.get()', source)
-        self.assertIn('assistant.play_timer_sound(force=True)', source)
+        self.assertIn("assistant.test_timer_alarm_sound()", source)
 
     def test_build_bundles_the_custom_ten_second_alarm_asset(self):
         build = (PROJECT_ROOT / "build_release.bat").read_text(encoding="utf-8")
