@@ -8,3 +8,4 @@ comtypes>=1.4
 tzdata>=2024.1
 pycaw>=20260921
 Pillow>=10.0
+pygame>=2.6.1,<3
