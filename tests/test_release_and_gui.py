@@ -388,6 +388,10 @@ class V180AlarmSoundTests(unittest.TestCase):
         with patch.object(jarvis, "_active_timers", {object()}):
             self.assertFalse(jarvis.preview_timer_alarm_sound("classic"))
 
+    def test_full_alarm_test_is_blocked_while_a_timer_is_counting_down(self):
+        with patch.object(jarvis, "_active_timers", {object()}):
+            self.assertFalse(jarvis.test_timer_alarm_sound())
+
     def test_settings_expose_import_preview_and_remove_controls(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         for marker in ("Import WAV…", "Remove imported", "Preview", "preview_timer_alarm_sound", "import_timer_alarm_sound"):
