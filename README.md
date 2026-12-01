@@ -9,9 +9,9 @@
 - Added integer conversion between bases 2–36.
 - Added a generated blue/turquoise J.A.R.V.I.S. icon for the desktop executable, application window, installer, Start Menu and desktop shortcuts.
 - Added 300 new focused tests: 50 clock/date cases and 50 cases for each of the five new tools, plus validation and integration checks.
-- Updated app, launcher, installer, build and release metadata to v1.7.0.
+- Updated app, launcher, installer, build and release metadata to v1.8.0.
 - The existing Windows launcher automatically checks the latest GitHub Release at startup. When a newer release contains both the update ZIP and SHA-256 file, it downloads the package, verifies the checksum, stages it, swaps the app folder with rollback protection, and relaunches J.A.R.V.I.S. If checking/downloading fails, the installed version still starts. Settings and Ollama model data remain in the per-user data folders.
-- To publish this release, set the GitHub tag and title to `v1.7.0` and attach the Windows update ZIP, checksum and setup executable after a successful Windows build.
+- To publish this release, set the GitHub tag and title to `v1.8.0` and attach the Windows update ZIP, checksum and setup executable after a successful Windows build.
 ## v1.6.4 — Automatic Ollama startup and connection recovery
 
 J.A.R.V.I.S. checks the local Ollama API during startup. If the API is unavailable and `OLLAMA_HOST` is local/default, it locates the installed `ollama.exe`, starts `ollama.exe serve` invisibly in the background, and retries for up to 12 seconds. The same readiness check runs before chat and model-manager operations so Ollama can recover if it is closed while J.A.R.V.I.S. remains open. Remote `OLLAMA_HOST` configurations are not overridden. See `OLLAMA_AUTOSTART.md` for diagnostics.
@@ -182,7 +182,7 @@ The tools are grouped into Time & dates, Calculators, Text & data, Developer too
 
 ## GitHub Releases and updates
 
-For the current project, use tag and title `v1.7.0`. Build and test on Windows before publishing. Attach `dist\JARVIS-Windows.zip` and `dist\JARVIS-Windows.zip.sha256` for the prompted updater, plus `output\JARVIS-Setup.exe` for first-time installs. The repository must be public for the current unauthenticated updater design.
+For the current project, use tag and title `v1.8.0`. Build and test on Windows before publishing. Attach `dist\JARVIS-Windows.zip` and `dist\JARVIS-Windows.zip.sha256` for the prompted updater, plus `output\JARVIS-Setup.exe` for first-time installs. The repository must be public for the current unauthenticated updater design.
 
 ## Safety and notes
 
