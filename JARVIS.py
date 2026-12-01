@@ -971,6 +971,7 @@ BUILTIN_ALARM_SOUNDS = {
 _sound_playback_lock = threading.RLock()
 _sound_stop_timer: threading.Timer | None = None
 _sound_playback_kind: str | None = None
+_sound_playback_backend: str | None = None
 
 
 def _alarm_sound_directory() -> Path:
@@ -1012,7 +1013,9 @@ def _write_builtin_alarm(sound_id: str) -> Path:
 def list_timer_alarm_sounds() -> list[dict[str, str]]:
     sounds = [{"id": key, "name": name, "kind": "Built-in"} for key, name in BUILTIN_ALARM_SOUNDS.items()]
     try:
-        for path in sorted(_alarm_sound_directory().glob("custom_*.wav")):
+        folder = _alarm_sound_directory()
+        imported = [*folder.glob("custom_*.wav"), *folder.glob("custom_*.mp3")]
+        for path in sorted(imported, key=lambda item: item.name.lower()):
             sounds.append({"id": path.stem, "name": path.stem[7:].replace("_", " "), "kind": "Imported"})
     except OSError as error:
         log_error("Could not list imported alarm sounds.", error)
@@ -1031,23 +1034,33 @@ def set_timer_alarm_sound(sound_id: str, *, persist: bool = True) -> str:
 
 
 def import_timer_alarm_sound(source_path: str | Path) -> dict[str, str]:
-    """Import standard PCM WAV audio into user data, safe across app updates."""
+    """Import a validated WAV or MP3 into user data, safe across app updates."""
     source = Path(source_path)
-    if source.suffix.lower() != ".wav" or not source.is_file():
-        raise ValueError("Please choose a WAV audio file.")
-    try:
-        with wave.open(str(source), "rb") as wav:
-            channels, width, rate = wav.getnchannels(), wav.getsampwidth(), wav.getframerate()
-            duration = wav.getnframes() / float(rate or 1)
-            if wav.getcomptype() != "NONE" or channels not in (1, 2) or width not in (1, 2, 3, 4) or not 8000 <= rate <= 96000 or not 0.25 <= duration <= 60:
-                raise ValueError("WAV must be uncompressed PCM, mono or stereo, 8–96 kHz, and 0.25–60 seconds long.")
-    except (wave.Error, EOFError) as error:
-        raise ValueError("That WAV file could not be read. Choose a standard PCM WAV file.") from error
+    extension = source.suffix.lower()
+    if extension not in {".wav", ".mp3"} or not source.is_file():
+        raise ValueError("Please choose a WAV or MP3 audio file.")
+    if extension == ".wav":
+        try:
+            with wave.open(str(source), "rb") as wav:
+                channels, width, rate = wav.getnchannels(), wav.getsampwidth(), wav.getframerate()
+                duration = wav.getnframes() / float(rate or 1)
+                if wav.getcomptype() != "NONE" or channels not in (1, 2) or width not in (1, 2, 3, 4) or not 8000 <= rate <= 96000 or not 0.25 <= duration <= 60:
+                    raise ValueError("WAV must be uncompressed PCM, mono or stereo, 8–96 kHz, and 0.25–60 seconds long.")
+        except (wave.Error, EOFError) as error:
+            raise ValueError("That WAV file could not be read. Choose a standard PCM WAV file.") from error
+    else:
+        if source.stat().st_size < 1024 or source.stat().st_size > 25 * 1024 * 1024:
+            raise ValueError("MP3 files must be between 1 KB and 25 MB.")
+        with source.open("rb") as stream:
+            header = stream.read(10)
+        if not (header.startswith(b"ID3") or (len(header) >= 2 and header[0] == 0xFF and header[1] & 0xE0 == 0xE0)):
+            raise ValueError("That file does not look like a valid MP3 audio file.")
     stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", source.stem).strip("_")[:32] or "alarm"
     folder = _alarm_sound_directory()
-    target, suffix = folder / f"custom_{stem}.wav", 2
+    target, suffix = folder / f"custom_{stem}{extension}", 2
     while target.exists():
-        target, suffix = folder / f"custom_{stem}_{suffix}.wav", suffix + 1
+        target = folder / f"custom_{stem}_{suffix}{extension}"
+        suffix += 1
     shutil.copy2(source, target)
     return {"id": target.stem, "name": target.stem[7:].replace("_", " "), "kind": "Imported"}
 
@@ -1056,8 +1069,9 @@ def remove_timer_alarm_sound(sound_id: str) -> bool:
     if not isinstance(sound_id, str) or not re.fullmatch(r"custom_[A-Za-z0-9_-]{1,80}", sound_id):
         raise ValueError("Only imported alarm sounds can be removed.")
     folder = _alarm_sound_directory().resolve()
-    path = (folder / f"{sound_id}.wav").resolve()
-    if path.parent != folder or not path.is_file():
+    candidates = [(folder / f"{sound_id}{extension}").resolve() for extension in (".wav", ".mp3")]
+    path = next((candidate for candidate in candidates if candidate.parent == folder and candidate.is_file()), None)
+    if path is None:
         return False
     path.unlink()
     if timer_sound_id == sound_id:
@@ -1075,28 +1089,52 @@ def _selected_alarm_path(sound_id: str | None = None) -> Path:
         return _write_builtin_alarm(selected)
     if re.fullmatch(r"custom_[A-Za-z0-9_-]{1,80}", selected):
         folder = _alarm_sound_directory().resolve()
-        candidate = (folder / f"{selected}.wav").resolve()
-        if candidate.parent == folder and candidate.is_file():
-            return candidate
+        for extension in (".wav", ".mp3"):
+            candidate = (folder / f"{selected}{extension}").resolve()
+            if candidate.parent == folder and candidate.is_file():
+                return candidate
     return _selected_alarm_path("classic")
 
 
+def _stop_audio_backend() -> None:
+    global _sound_playback_backend
+    if _sound_playback_backend == "pygame":
+        import pygame
+        pygame.mixer.music.stop()
+    else:
+        import winsound
+        winsound.PlaySound(None, 0)
+    _sound_playback_backend = None
+
+
 def _play_alarm_file(path: Path, seconds: float, kind: str) -> bool:
-    global _sound_stop_timer, _sound_playback_kind
+    global _sound_stop_timer, _sound_playback_kind, _sound_playback_backend
     with _sound_playback_lock:
         if _sound_playback_kind == "timer":
             return False
         try:
-            import winsound
             if _sound_stop_timer is not None:
                 _sound_stop_timer.cancel()
-            winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP | winsound.SND_NODEFAULT)
+            if path.suffix.lower() == ".mp3":
+                import pygame
+                if not pygame.mixer.get_init():
+                    pygame.mixer.init()
+                pygame.mixer.music.load(str(path))
+                duration = pygame.mixer.music.get_length()
+                if not 0.25 <= duration <= 60:
+                    raise ValueError("MP3 audio must be between 0.25 and 60 seconds long.")
+                pygame.mixer.music.play(loops=-1)
+                _sound_playback_backend = "pygame"
+            else:
+                import winsound
+                winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP | winsound.SND_NODEFAULT)
+                _sound_playback_backend = "winsound"
             _sound_playback_kind = kind
             def stop_later() -> None:
-                global _sound_playback_kind, _sound_stop_timer
+                global _sound_playback_kind, _sound_stop_timer, _sound_playback_backend
                 with _sound_playback_lock:
                     try:
-                        winsound.PlaySound(None, 0)
+                        _stop_audio_backend()
                     finally:
                         _sound_playback_kind = None
                         _sound_stop_timer = None
@@ -1106,6 +1144,7 @@ def _play_alarm_file(path: Path, seconds: float, kind: str) -> bool:
             return True
         except Exception as error:
             _sound_playback_kind = None
+            _sound_playback_backend = None
             log_error("The selected J.A.R.V.I.S. alarm could not be played.", error)
             return False
 
@@ -1148,12 +1187,12 @@ def preview_timer_alarm_sound(sound_id: str | None = None) -> bool:
 def stop_timer_sound() -> bool:
     global _sound_stop_timer, _sound_playback_kind
     try:
-        import winsound
         with _sound_playback_lock:
             if _sound_stop_timer is not None:
                 _sound_stop_timer.cancel()
                 _sound_stop_timer = None
-            winsound.PlaySound(None, 0)
+            if _sound_playback_backend is not None:
+                _stop_audio_backend()
             _sound_playback_kind = None
         return True
     except Exception as error:
