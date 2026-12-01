@@ -1120,6 +1120,14 @@ def play_timer_sound(*, force: bool = False) -> bool:
         return False
 
 
+def test_timer_alarm_sound() -> bool:
+    """Run the full ten-second test only when no countdown is active."""
+    with _timer_lock:
+        if _active_timers:
+            return False
+    return play_timer_sound(force=True)
+
+
 def preview_timer_alarm_sound(sound_id: str | None = None) -> bool:
     """Preview for three seconds; refuse while a countdown or timer alarm is active."""
     with _timer_lock:
