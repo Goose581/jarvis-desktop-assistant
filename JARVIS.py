@@ -25,6 +25,8 @@ import shutil
 import threading
 import time
 import traceback
+import wave
+import struct
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -42,7 +44,7 @@ APP_VERSION = "1.8.0"
 DEFAULT_MODEL = "gemma4:e2b"
 LEGACY_DEFAULT_MODELS = {"llama3.2:1b"}
 DEFAULT_NUM_CTX = 8192
-SETTINGS_VERSION = 4
+SETTINGS_VERSION = 5
 SUPPORTED_CONTEXT_SIZES = (2048, 4096, 8192, 12288, 16384)
 SUPPORTED_THEMES = ("midnight", "arctic", "emerald", "violet", "crimson", "amber")
 MODEL_SUGGESTIONS = ("gemma4:e2b", "gemma4:e4b", "gemma4:12b", "llama3.2:1b", "llama3.2:3b", "qwen2.5:3b")
@@ -137,6 +139,7 @@ def load_settings() -> dict[str, Any]:
         "window_geometry": "1360x860",
         "theme": "midnight",
         "timer_sound_enabled": True,
+        "timer_sound_id": "classic",
         "settings_version": SETTINGS_VERSION,
     }
     with _settings_lock:
@@ -174,6 +177,9 @@ def load_settings() -> dict[str, Any]:
             timer_sound = raw.get("timer_sound_enabled", True)
             if isinstance(timer_sound, bool):
                 defaults["timer_sound_enabled"] = timer_sound
+            sound_id = raw.get("timer_sound_id", "classic")
+            if isinstance(sound_id, str) and re.fullmatch(r"[a-z0-9_-]{1,48}", sound_id):
+                defaults["timer_sound_id"] = sound_id
         except FileNotFoundError:
             pass
         except (OSError, json.JSONDecodeError, TypeError, ValueError) as error:
@@ -183,7 +189,7 @@ def load_settings() -> dict[str, Any]:
 
 def save_settings(**changes: Any) -> None:
     """Validate and atomically save supported preferences, without write races."""
-    allowed = {"voice_enabled", "model", "num_ctx", "window_geometry", "theme", "timer_sound_enabled"}
+    allowed = {"voice_enabled", "model", "num_ctx", "window_geometry", "theme", "timer_sound_enabled", "timer_sound_id"}
     unknown = set(changes) - allowed
     if unknown:
         raise ValueError(f"Unsupported settings: {', '.join(sorted(unknown))}")
@@ -191,6 +197,8 @@ def save_settings(**changes: Any) -> None:
         raise ValueError("voice_enabled must be a boolean.")
     if "timer_sound_enabled" in changes and not isinstance(changes["timer_sound_enabled"], bool):
         raise ValueError("timer_sound_enabled must be a boolean.")
+    if "timer_sound_id" in changes and (not isinstance(changes["timer_sound_id"], str) or not re.fullmatch(r"[a-z0-9_-]{1,48}", changes["timer_sound_id"])):
+        raise ValueError("The selected alarm sound is invalid.")
     if "model" in changes:
         model = changes["model"]
         if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9_.:/-]{1,100}", model.strip()):
@@ -225,6 +233,7 @@ MODEL_NAME = str(_settings.get("model", DEFAULT_MODEL))
 NUM_CTX = int(_settings.get("num_ctx", DEFAULT_NUM_CTX))
 voice_enabled = bool(_settings.get("voice_enabled", True))
 timer_sound_enabled = bool(_settings.get("timer_sound_enabled", True))
+timer_sound_id = str(_settings.get("timer_sound_id", "classic"))
 
 
 def get_app_version() -> str:
@@ -953,41 +962,195 @@ def set_timer_sound_enabled(enabled: bool, *, persist: bool = True) -> None:
             log_error("Could not save the timer sound preference.", error)
 
 
-def play_timer_sound(*, force: bool = False) -> bool:
-    """Play J.A.R.V.I.S.'s bundled custom alarm WAV asynchronously for ten seconds.
+BUILTIN_ALARM_SOUNDS = {
+    "classic": "Classic J.A.R.V.I.S.",
+    "soft_chime": "Soft chime",
+    "digital_pulse": "Digital pulse",
+    "rising_alert": "Rising alert",
+}
+_sound_playback_lock = threading.RLock()
+_sound_stop_timer: threading.Timer | None = None
+_sound_playback_kind: str | None = None
 
-    This deliberately uses a packaged audio file with winsound.PlaySound; it
-    never calls MessageBeep and never uses the user's Windows notification tone.
-    """
+
+def _alarm_sound_directory() -> Path:
+    folder = user_data_dir() / "alarm_sounds"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def _write_builtin_alarm(sound_id: str) -> Path:
+    """Create a small original two-second WAV motif in the persistent user cache."""
+    import math as _math
+    path = _alarm_sound_directory() / f"builtin_{sound_id}.wav"
+    if path.is_file():
+        return path
+    rate, duration = 22050, 2.0
+    patterns = {
+        "classic": ((660, 880), (0.0, 0.52), (0.48, 1.0)),
+        "soft_chime": ((523, 659, 784), (0.0, 0.24, 0.48), (0.55, 0.8, 1.05)),
+        "digital_pulse": ((880, 0, 1175, 0), (0.0, 0.22, 0.48, 0.7), (0.13, 0.35, 0.61, 0.83)),
+        "rising_alert": ((440, 554, 659, 880), (0.0, 0.24, 0.48, 0.72), (0.21, 0.45, 0.69, 1.2)),
+    }
+    frequencies, starts, ends = patterns.get(sound_id, patterns["classic"])
+    frames = bytearray()
+    for index in range(int(rate * duration)):
+        t, value = index / rate, 0.0
+        for frequency, begin, finish in zip(frequencies, starts, ends):
+            if frequency and begin <= t <= finish:
+                fade = max(0.0, min(1.0, (t - begin) / 0.025, (finish - t) / 0.04))
+                value += _math.sin(2 * _math.pi * frequency * t) * fade * 0.22
+        frames.extend(struct.pack("<h", int(max(-1.0, min(1.0, value)) * 32767)))
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        wav.writeframes(frames)
+    return path
+
+
+def list_timer_alarm_sounds() -> list[dict[str, str]]:
+    sounds = [{"id": key, "name": name, "kind": "Built-in"} for key, name in BUILTIN_ALARM_SOUNDS.items()]
+    try:
+        for path in sorted(_alarm_sound_directory().glob("custom_*.wav")):
+            sounds.append({"id": path.stem, "name": path.stem[7:].replace("_", " "), "kind": "Imported"})
+    except OSError as error:
+        log_error("Could not list imported alarm sounds.", error)
+    return sounds
+
+
+def set_timer_alarm_sound(sound_id: str, *, persist: bool = True) -> str:
+    global timer_sound_id
+    cleaned = str(sound_id).strip()
+    if cleaned not in {item["id"] for item in list_timer_alarm_sounds()}:
+        raise ValueError("That alarm sound is not available.")
+    if persist:
+        save_settings(timer_sound_id=cleaned)
+    timer_sound_id = cleaned
+    return timer_sound_id
+
+
+def import_timer_alarm_sound(source_path: str | Path) -> dict[str, str]:
+    """Import standard PCM WAV audio into user data, safe across app updates."""
+    source = Path(source_path)
+    if source.suffix.lower() != ".wav" or not source.is_file():
+        raise ValueError("Please choose a WAV audio file.")
+    try:
+        with wave.open(str(source), "rb") as wav:
+            channels, width, rate = wav.getnchannels(), wav.getsampwidth(), wav.getframerate()
+            duration = wav.getnframes() / float(rate or 1)
+            if wav.getcomptype() != "NONE" or channels not in (1, 2) or width not in (1, 2, 3, 4) or not 8000 <= rate <= 96000 or not 0.25 <= duration <= 60:
+                raise ValueError("WAV must be uncompressed PCM, mono or stereo, 8–96 kHz, and 0.25–60 seconds long.")
+    except (wave.Error, EOFError) as error:
+        raise ValueError("That WAV file could not be read. Choose a standard PCM WAV file.") from error
+    stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", source.stem).strip("_")[:32] or "alarm"
+    folder = _alarm_sound_directory()
+    target, suffix = folder / f"custom_{stem}.wav", 2
+    while target.exists():
+        target, suffix = folder / f"custom_{stem}_{suffix}.wav", suffix + 1
+    shutil.copy2(source, target)
+    return {"id": target.stem, "name": target.stem[7:].replace("_", " "), "kind": "Imported"}
+
+
+def remove_timer_alarm_sound(sound_id: str) -> bool:
+    if not isinstance(sound_id, str) or not re.fullmatch(r"custom_[A-Za-z0-9_-]{1,80}", sound_id):
+        raise ValueError("Only imported alarm sounds can be removed.")
+    folder = _alarm_sound_directory().resolve()
+    path = (folder / f"{sound_id}.wav").resolve()
+    if path.parent != folder or not path.is_file():
+        return False
+    path.unlink()
+    if timer_sound_id == sound_id:
+        set_timer_alarm_sound("classic")
+    return True
+
+
+def _selected_alarm_path(sound_id: str | None = None) -> Path:
+    selected = sound_id or timer_sound_id
+    if selected in BUILTIN_ALARM_SOUNDS:
+        if selected == "classic":
+            bundled = resource_path(TIMER_SOUND_RELATIVE_PATH)
+            if bundled.is_file():
+                return bundled
+        return _write_builtin_alarm(selected)
+    if re.fullmatch(r"custom_[A-Za-z0-9_-]{1,80}", selected):
+        folder = _alarm_sound_directory().resolve()
+        candidate = (folder / f"{selected}.wav").resolve()
+        if candidate.parent == folder and candidate.is_file():
+            return candidate
+    return _selected_alarm_path("classic")
+
+
+def _play_alarm_file(path: Path, seconds: float, kind: str) -> bool:
+    global _sound_stop_timer, _sound_playback_kind
+    with _sound_playback_lock:
+        if _sound_playback_kind == "timer":
+            return False
+        try:
+            import winsound
+            if _sound_stop_timer is not None:
+                _sound_stop_timer.cancel()
+            winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP | winsound.SND_NODEFAULT)
+            _sound_playback_kind = kind
+            def stop_later() -> None:
+                global _sound_playback_kind, _sound_stop_timer
+                with _sound_playback_lock:
+                    try:
+                        winsound.PlaySound(None, 0)
+                    finally:
+                        _sound_playback_kind = None
+                        _sound_stop_timer = None
+            _sound_stop_timer = threading.Timer(seconds, stop_later)
+            _sound_stop_timer.daemon = True
+            _sound_stop_timer.start()
+            return True
+        except Exception as error:
+            _sound_playback_kind = None
+            log_error("The selected J.A.R.V.I.S. alarm could not be played.", error)
+            return False
+
+
+def play_timer_sound(*, force: bool = False) -> bool:
     if not force and not timer_sound_enabled:
         return False
     try:
-        import winsound  # Windows standard library; imported only when needed.
-
-        sound_path = resource_path(TIMER_SOUND_RELATIVE_PATH)
-        if not sound_path.is_file():
-            raise FileNotFoundError(f"The bundled timer alarm is missing: {sound_path}")
-        flags = winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT
-        # The WAV itself is exactly ten seconds long. Async playback keeps the
-        # timer callback and the GUI responsive while the custom alarm plays.
-        winsound.PlaySound(str(sound_path), flags)
-        return True
+        return _play_alarm_file(_selected_alarm_path(), TIMER_SOUND_DURATION_SECONDS, "timer")
     except Exception as error:
-        # Do not fall back to MessageBeep: the user explicitly chose a custom tone.
-        log_error("The custom J.A.R.V.I.S. timer alarm could not be played.", error)
+        log_error("The selected J.A.R.V.I.S. timer alarm could not be played.", error)
+        return False
+
+
+def preview_timer_alarm_sound(sound_id: str | None = None) -> bool:
+    """Preview for three seconds; refuse while a countdown or timer alarm is active."""
+    with _timer_lock:
+        if _active_timers:
+            return False
+    with _sound_playback_lock:
+        if _sound_playback_kind == "timer":
+            return False
+    try:
+        if sound_id is not None and sound_id not in {item["id"] for item in list_timer_alarm_sounds()}:
+            raise ValueError("That alarm sound is not available.")
+        return _play_alarm_file(_selected_alarm_path(sound_id), 3.0, "preview")
+    except Exception as error:
+        log_error("Alarm preview failed.", error)
         return False
 
 
 def stop_timer_sound() -> bool:
-    """Stop the currently playing J.A.R.V.I.S. alarm, if any."""
+    global _sound_stop_timer, _sound_playback_kind
     try:
         import winsound
-        winsound.PlaySound(None, 0)
+        with _sound_playback_lock:
+            if _sound_stop_timer is not None:
+                _sound_stop_timer.cancel()
+                _sound_stop_timer = None
+            winsound.PlaySound(None, 0)
+            _sound_playback_kind = None
         return True
     except Exception as error:
         log_error("The custom J.A.R.V.I.S. timer alarm could not be stopped.", error)
         return False
-
 
 def set_timer(seconds: float, label: str = "Timer") -> str:
     if isinstance(seconds, bool):
