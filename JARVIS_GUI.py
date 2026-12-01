@@ -515,8 +515,17 @@ class JarvisApp:
         chat_top.grid(row=0, column=0, sticky="ew", padx=17, pady=(12, 9))
         tk.Label(chat_top, text="Conversation", bg="#0A1D32", fg=TEXT,
                  font=("Segoe UI", 11, "bold")).pack(side="left")
-        tk.Label(chat_top, text="LIVE SESSION", bg="#103D4A", fg=ACCENT,
-                 font=("Segoe UI", 7, "bold"), padx=8, pady=4).pack(side="right")
+        chat_tools = tk.Frame(chat_top, bg="#0A1D32")
+        chat_tools.pack(side="right")
+        self.message_count_label = tk.Label(chat_tools, text="0 messages", bg="#0A1D32", fg=MUTED,
+                                             font=("Segoe UI", 7, "bold"))
+        self.message_count_label.pack(side="left", padx=(0, 9))
+        tk.Button(chat_tools, text="Export", command=self.export_chat, bg="#143451", fg=TEXT,
+                  activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
+                  font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left", padx=(0, 5))
+        tk.Button(chat_tools, text="New chat", command=self.clear_chat, bg=ACCENT_DARK, fg=ACCENT,
+                  activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
+                  font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left")
         tk.Frame(chat_card, bg="#183A54", height=1).grid(row=1, column=0, sticky="ew", padx=16)
 
         chat_shell = tk.Frame(chat_card, bg=BG)
@@ -913,6 +922,11 @@ class JarvisApp:
 
     def add_message(self, role: str, message: str) -> None:
         self.transcript.append((role, str(message)))
+        if hasattr(self, "message_count_label"):
+            try:
+                self.message_count_label.configure(text=f"{len(self.transcript)} messages")
+            except tk.TclError:
+                pass
         if len(self.transcript) > MAX_TRANSCRIPT_MESSAGES:
             del self.transcript[: len(self.transcript) - MAX_TRANSCRIPT_MESSAGES]
         is_user = role == "user"
@@ -1133,6 +1147,8 @@ class JarvisApp:
             child.destroy()
         self.message_body_labels.clear()
         self.transcript.clear()
+        if hasattr(self, "message_count_label"):
+            self.message_count_label.configure(text="0 messages")
         self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
         self.add_message("assistant", "New conversation started. How can I help?")
 
