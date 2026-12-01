@@ -5,6 +5,10 @@
 - Keep a safe fallback mark if the optional image library or asset cannot be loaded, so a missing image never prevents the assistant from starting.
 - Update application, build, installer and Windows CI artifact metadata to v1.8.0.
 - Add regression tests confirming the logo asset is loaded in both GUI locations and bundled into the Windows build.
+- Add four original built-in timer sounds, a persistent sound selector, three-second previews, and import/remove controls for validated PCM WAV files.
+- Store imported sounds and generated built-in sound files in `%LOCALAPPDATA%\\JARVIS\\alarm_sounds`, outside the install folder, so updates preserve them.
+- Keep timer alarms at ten seconds and block previews while a countdown is active; add regression tests for sound catalog, import validation, persistence, removal and preview safety.
+- The redesigned dashboard and the remaining quality improvements are still in development; do not publish this branch as complete yet.
 - The wider dashboard redesign and the ten quality improvements are being developed and tested incrementally; this entry does not claim those remaining items are complete.
 
 ## v1.7.0 — Accurate clock, five new Workspace tools and custom icon
