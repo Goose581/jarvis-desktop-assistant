@@ -5,7 +5,7 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import JARVIS as jarvis
 from JARVIS_GUI import JarvisApp
@@ -372,6 +372,38 @@ class V180AlarmSoundTests(unittest.TestCase):
             with patch.object(jarvis, "user_data_dir", return_value=Path(directory) / "JARVIS"):
                 with self.assertRaises(ValueError):
                     jarvis.import_timer_alarm_sound(source)
+
+    def test_imported_mp3_is_saved_in_user_data_and_can_be_removed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "my_alarm.mp3"
+            source.write_bytes(b"ID3" + b"\\x04\\x00\\x00\\x00\\x00\\x00\\x00" + b"audio-data" * 200)
+            with patch.object(jarvis, "user_data_dir", return_value=root / "JARVIS"):
+                item = jarvis.import_timer_alarm_sound(source)
+                stored = root / "JARVIS" / "alarm_sounds" / (item["id"] + ".mp3")
+                self.assertTrue(stored.is_file())
+                self.assertEqual(item["kind"], "Imported")
+                self.assertTrue(jarvis.remove_timer_alarm_sound(item["id"]))
+                self.assertFalse(stored.exists())
+
+    def test_mp3_alarm_uses_bundled_pygame_backend(self):
+        import sys
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "alarm.mp3"
+            path.write_bytes(b"fake")
+            music = Mock()
+            music.get_length.return_value = 2.0
+            mixer = Mock()
+            mixer.get_init.return_value = True
+            mixer.music = music
+            fake_pygame = Mock()
+            fake_pygame.mixer = mixer
+            with patch.dict(sys.modules, {"pygame": fake_pygame}), patch.object(jarvis.threading, "Timer") as timer:
+                self.assertTrue(jarvis._play_alarm_file(path, 10.0, "preview"))
+                music.load.assert_called_once_with(str(path))
+                music.play.assert_called_once_with(loops=-1)
+                timer.return_value.start.assert_called_once()
+                jarvis.stop_timer_sound()
 
     def test_builtin_sounds_cannot_be_removed(self):
         with self.assertRaises(ValueError):
