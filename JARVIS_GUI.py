@@ -1479,6 +1479,11 @@ class JarvisApp:
         ).pack(anchor="w", padx=18, pady=(0, 14))
 
         timer_sound_var = tk.BooleanVar(value=bool(assistant.load_settings().get("timer_sound_enabled", True)))
+        alarm_sounds = assistant.list_timer_alarm_sounds()
+        selected_alarm = assistant.load_settings().get("timer_sound_id", "classic")
+        alarm_labels = {item["id"]: item["name"] + " · " + item["kind"] for item in alarm_sounds}
+        alarm_label_to_id = {value: key for key, value in alarm_labels.items()}
+        alarm_var = tk.StringVar(value=alarm_labels.get(selected_alarm, alarm_labels.get("classic", "Classic J.A.R.V.I.S. · Built-in")))
         timer_sound_row = tk.Frame(dialog, bg=BG)
         timer_sound_row.pack(fill="x", padx=18, pady=(0, 14))
         tk.Checkbutton(
@@ -1487,19 +1492,62 @@ class JarvisApp:
             activeforeground=TEXT, selectcolor=PANEL, font=("Segoe UI", 9),
             relief="flat", highlightthickness=0,
         ).pack(side="left", anchor="w")
+        tk.Label(dialog, text="Timer alarm sound", bg=BG, fg=TEXT, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(0, 5))
+        alarm_combo = ttk.Combobox(dialog, textvariable=alarm_var, values=tuple(alarm_labels.values()), state="readonly", width=36, style="Jarvis.TCombobox")
+        alarm_combo.pack(fill="x", padx=18, pady=(0, 7), ipady=4)
+
+        def refresh_alarm_choices(choose_id: str | None = None) -> None:
+            nonlocal alarm_sounds, alarm_labels, alarm_label_to_id
+            alarm_sounds = assistant.list_timer_alarm_sounds()
+            alarm_labels = {item["id"]: item["name"] + " · " + item["kind"] for item in alarm_sounds}
+            alarm_label_to_id = {value: key for key, value in alarm_labels.items()}
+            alarm_combo.configure(values=tuple(alarm_labels.values()))
+            if choose_id in alarm_labels:
+                alarm_var.set(alarm_labels[choose_id])
+            elif alarm_var.get() not in alarm_label_to_id:
+                alarm_var.set(alarm_labels.get("classic", "Classic J.A.R.V.I.S. · Built-in"))
+
+        def preview_selected_alarm() -> None:
+            sound_id = alarm_label_to_id.get(alarm_var.get())
+            if not sound_id:
+                messagebox.showwarning("Choose an alarm", "Select an alarm sound first.", parent=dialog)
+            elif not assistant.preview_timer_alarm_sound(sound_id):
+                messagebox.showinfo("Preview unavailable", "Previews are paused while a timer is counting down or an alarm is playing.", parent=dialog)
+
+        def import_alarm() -> None:
+            filename = filedialog.askopenfilename(parent=dialog, title="Import a timer alarm", filetypes=[("WAV audio", "*.wav")])
+            if not filename:
+                return
+            try:
+                item = assistant.import_timer_alarm_sound(filename)
+                refresh_alarm_choices(item["id"])
+            except (OSError, ValueError) as error:
+                messagebox.showerror("Could not import alarm", str(error), parent=dialog)
+
+        def remove_alarm() -> None:
+            sound_id = alarm_label_to_id.get(alarm_var.get())
+            if not sound_id or not sound_id.startswith("custom_"):
+                messagebox.showinfo("Built-in alarm", "Built-in sounds cannot be removed. Select an imported sound to remove it.", parent=dialog)
+                return
+            if not messagebox.askyesno("Remove imported alarm", "Remove this imported sound from this PC?", parent=dialog):
+                return
+            try:
+                assistant.remove_timer_alarm_sound(sound_id)
+                refresh_alarm_choices("classic")
+            except (OSError, ValueError) as error:
+                messagebox.showerror("Could not remove alarm", str(error), parent=dialog)
+
+        alarm_actions = tk.Frame(dialog, bg=BG)
+        alarm_actions.pack(fill="x", padx=18, pady=(0, 8))
+        tk.Button(alarm_actions, text="Preview", command=preview_selected_alarm, bg=PANEL_LIGHT, fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left")
+        tk.Button(alarm_actions, text="Import WAV…", command=import_alarm, bg=BLUE_DARK, fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left", padx=(7, 0))
+        tk.Button(alarm_actions, text="Remove imported", command=remove_alarm, bg=PANEL_LIGHT, fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left", padx=(7, 0))
+        tk.Label(dialog, text="Four built-in sounds are included. Imported PCM WAV files are stored in your Windows user-data folder, so app updates keep them. Previews are disabled while timers are active. Timer alarms play for ten seconds.", bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left").pack(anchor="w", padx=18, pady=(0, 10))
+
         timer_sound_actions = tk.Frame(dialog, bg=BG)
         timer_sound_actions.pack(fill="x", padx=18, pady=(0, 14))
-        tk.Button(
-            timer_sound_actions, text="Test 10-second alarm",
-            command=lambda: assistant.play_timer_sound(force=True),
-            bg=PANEL_LIGHT, fg=TEXT, activebackground=BORDER, relief="flat",
-            padx=10, pady=5, cursor="hand2",
-        ).pack(side="left")
-        tk.Button(
-            timer_sound_actions, text="Stop sound", command=assistant.stop_timer_sound,
-            bg=PANEL_LIGHT, fg=TEXT, activebackground=BORDER, relief="flat",
-            padx=10, pady=5, cursor="hand2",
-        ).pack(side="left", padx=(8, 0))
+        tk.Button(timer_sound_actions, text="Test 10-second alarm", command=lambda: assistant.play_timer_sound(force=True), bg=PANEL_LIGHT, fg=TEXT, activebackground=BORDER, relief="flat", padx=10, pady=5, cursor="hand2").pack(side="left")
+        tk.Button(timer_sound_actions, text="Stop sound", command=assistant.stop_timer_sound, bg=PANEL_LIGHT, fg=TEXT, activebackground=BORDER, relief="flat", padx=10, pady=5, cursor="hand2").pack(side="left", padx=(8, 0))
 
         def save_and_close() -> None:
             try:
@@ -1511,8 +1559,10 @@ class JarvisApp:
                 assistant.save_settings(
                     theme=self.theme_name,
                     timer_sound_enabled=timer_sound_var.get(),
+                    timer_sound_id=alarm_label_to_id.get(alarm_var.get(), "classic"),
                 )
                 assistant.set_timer_sound_enabled(timer_sound_var.get(), persist=False)
+                assistant.set_timer_alarm_sound(alarm_label_to_id.get(alarm_var.get(), "classic"), persist=False)
             except (ValueError, OSError) as error:
                 messagebox.showerror("Could not save settings", str(error), parent=dialog)
                 return
