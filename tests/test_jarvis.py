@@ -68,6 +68,7 @@ class TimerSoundTests(unittest.TestCase):
             SND_FILENAME=0x00020000,
             SND_ASYNC=0x0001,
             SND_NODEFAULT=0x0002,
+            SND_LOOP=0x0008,
             PlaySound=fake_play,
         )
         with patch.dict("sys.modules", {"winsound": fake}), \
@@ -75,18 +76,20 @@ class TimerSoundTests(unittest.TestCase):
             self.assertTrue(jarvis.play_timer_sound())
         path, flags = fake_play.call_args.args
         self.assertTrue(path.endswith("jarvis_timer_alarm.wav"))
-        self.assertEqual(flags, 0x00020000 | 0x0001 | 0x0002)
+        self.assertEqual(flags, 0x00020000 | 0x0001 | 0x0002 | 0x0008)
         self.assertFalse(hasattr(fake, "MessageBeep"))
+        jarvis.stop_timer_sound()
 
     def test_forced_test_sound_bypasses_disabled_preference(self):
         from types import SimpleNamespace
         from unittest.mock import Mock
         fake_play = Mock(return_value=None)
-        fake = SimpleNamespace(SND_FILENAME=2, SND_ASYNC=1, SND_NODEFAULT=4, PlaySound=fake_play)
+        fake = SimpleNamespace(SND_FILENAME=2, SND_ASYNC=1, SND_NODEFAULT=4, SND_LOOP=8, PlaySound=fake_play)
         with patch.dict("sys.modules", {"winsound": fake}), \
              patch.object(jarvis, "timer_sound_enabled", False):
             self.assertTrue(jarvis.play_timer_sound(force=True))
-        fake_play.assert_called_once()
+            jarvis.stop_timer_sound()
+        fake_play.assert_any_call(None, 0)
 
     def test_stop_timer_sound_stops_custom_audio(self):
         from types import SimpleNamespace
