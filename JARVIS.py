@@ -1057,10 +1057,11 @@ def import_timer_alarm_sound(source_path: str | Path) -> dict[str, str]:
             raise ValueError("That file does not look like a valid MP3 audio file.")
     stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", source.stem).strip("_")[:32] or "alarm"
     folder = _alarm_sound_directory()
-    target, suffix = folder / f"custom_{stem}{extension}", 2
-    while target.exists():
-        target = folder / f"custom_{stem}_{suffix}{extension}"
+    target_stem, suffix = f"custom_{stem}", 2
+    while any((folder / f"{target_stem}{ext}").exists() for ext in (".wav", ".mp3")):
+        target_stem = f"custom_{stem}_{suffix}"
         suffix += 1
+    target = folder / f"{target_stem}{extension}"
     shutil.copy2(source, target)
     return {"id": target.stem, "name": target.stem[7:].replace("_", " "), "kind": "Imported"}
 
