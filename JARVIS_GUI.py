@@ -1531,7 +1531,7 @@ class JarvisApp:
                 messagebox.showinfo("Preview unavailable", "Previews are paused while a timer is counting down or an alarm is playing.", parent=dialog)
 
         def import_alarm() -> None:
-            filename = filedialog.askopenfilename(parent=dialog, title="Import a timer alarm", filetypes=[("WAV audio", "*.wav")])
+            filename = filedialog.askopenfilename(parent=dialog, title="Import a timer alarm", filetypes=[("Audio files", "*.wav *.mp3"), ("WAV audio", "*.wav"), ("MP3 audio", "*.mp3")])
             if not filename:
                 return
             try:
@@ -1558,7 +1558,7 @@ class JarvisApp:
         tk.Button(alarm_actions, text="Preview", command=preview_selected_alarm, bg=PANEL_LIGHT, fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left")
         tk.Button(alarm_actions, text="Import WAV…", command=import_alarm, bg=BLUE_DARK, fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left", padx=(7, 0))
         tk.Button(alarm_actions, text="Remove imported", command=remove_alarm, bg=PANEL_LIGHT, fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left", padx=(7, 0))
-        tk.Label(dialog, text="Four built-in sounds are included. Imported PCM WAV files are stored in your Windows user-data folder, so app updates keep them. Previews are disabled while timers are active. Timer alarms play for ten seconds.", bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left").pack(anchor="w", padx=18, pady=(0, 10))
+        tk.Label(dialog, text="Four built-in sounds are included. Import WAV or MP3 files; imported sounds are stored in your Windows user-data folder, so app updates keep them. Previews are disabled while timers are active. Timer alarms play for ten seconds.", bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left").pack(anchor="w", padx=18, pady=(0, 10))
 
         timer_sound_actions = tk.Frame(dialog, bg=BG)
         timer_sound_actions.pack(fill="x", padx=18, pady=(0, 14))
