@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import re
+import tempfile
 import unittest
+import wave
 from pathlib import Path
 from unittest.mock import patch
 
@@ -335,3 +337,59 @@ class V180BrandingRegressionTests(unittest.TestCase):
         self.assertIn('--add-data "assets\\jarvis.png;assets"', build)
         generator = (PROJECT_ROOT / "generate_icon.py").read_text(encoding="utf-8")
         self.assertIn('ASSETS / "jarvis.png"', generator)
+
+
+class V180AlarmSoundTests(unittest.TestCase):
+    def _write_test_wav(self, path: Path) -> None:
+        with wave.open(str(path), "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(22050)
+            wav.writeframes(b"\\x00\\x00" * 22050)
+
+    def test_four_original_builtin_alarm_choices_are_available(self):
+        choices = jarvis.list_timer_alarm_sounds()
+        self.assertEqual({item["id"] for item in choices if item["kind"] == "Built-in"},
+                         {"classic", "soft_chime", "digital_pulse", "rising_alert"})
+
+    def test_imported_wav_is_copied_to_user_data_and_can_be_removed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "my_alarm.wav"
+            self._write_test_wav(source)
+            with patch.object(jarvis, "user_data_dir", return_value=root / "JARVIS"):
+                item = jarvis.import_timer_alarm_sound(source)
+                stored = root / "JARVIS" / "alarm_sounds" / (item["id"] + ".wav")
+                self.assertTrue(stored.is_file())
+                self.assertEqual(item["kind"], "Imported")
+                self.assertTrue(jarvis.remove_timer_alarm_sound(item["id"]))
+                self.assertFalse(stored.exists())
+
+    def test_invalid_wav_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "not_audio.wav"
+            source.write_bytes(b"not a wav")
+            with patch.object(jarvis, "user_data_dir", return_value=Path(directory) / "JARVIS"):
+                with self.assertRaises(ValueError):
+                    jarvis.import_timer_alarm_sound(source)
+
+    def test_builtin_sounds_cannot_be_removed(self):
+        with self.assertRaises(ValueError):
+            jarvis.remove_timer_alarm_sound("classic")
+
+    def test_selected_alarm_preference_is_persisted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(jarvis, "user_data_dir", return_value=Path(directory) / "JARVIS"):
+                jarvis.set_timer_alarm_sound("soft_chime")
+                self.assertEqual(jarvis.load_settings()["timer_sound_id"], "soft_chime")
+                jarvis.set_timer_alarm_sound("classic")
+
+    def test_preview_is_blocked_while_a_timer_is_counting_down(self):
+        with patch.object(jarvis, "_active_timers", {object()}):
+            self.assertFalse(jarvis.preview_timer_alarm_sound("classic"))
+
+    def test_settings_expose_import_preview_and_remove_controls(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        for marker in ("Import WAV…", "Remove imported", "Preview", "preview_timer_alarm_sound", "import_timer_alarm_sound"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, source)
