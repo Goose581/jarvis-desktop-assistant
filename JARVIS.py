@@ -1803,7 +1803,7 @@ def get_help(**kwargs: Any) -> str:
     return (
         "I can calculate using BIDMAS, search the web, open apps and websites, "
         "take/read notes, paste exact text, set timers, open common folders, and control Spotify playback, search, and Spotify-only volume. "
-        "Workspace adds 25 local tools: world clocks, timezone and date tools, unit/percentage/bill calculators, "
+        "Workspace adds 30 local tools: world clocks, timezone and date tools, unit/percentage/bill calculators, "
         "text analysis and cleanup, case conversion, URL/JSON/Base64 tools, hashes, UUID/password generation, "
         "random picker, dice, stopwatch, Pomodoro planner, tasks, reminders, bookmarks, snippets and system health. "
         "Open Workspace in the sidebar to browse them, or ask me directly."
