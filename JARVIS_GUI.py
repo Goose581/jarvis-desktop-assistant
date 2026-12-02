@@ -210,6 +210,7 @@ class JarvisApp:
         self.busy = False
         self.closing = False
         self._quick_rail_collapsed = False
+        self.focus_mode = False
         self.last_user_message = ""
         self.history: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}]
         self.transcript: list[tuple[str, str]] = []
@@ -503,10 +504,18 @@ class JarvisApp:
             highlightthickness=0, cursor="hand2",
         )
         self.voice_toggle.pack(side="left", padx=(0, 7))
+        self.focus_button = tk.Button(
+            header_actions, text="Focus mode", command=self.toggle_focus_mode,
+            bg=PANEL, fg=TEXT, activebackground=PANEL_LIGHT, activeforeground=ACCENT,
+            relief="flat", bd=0, font=("Segoe UI", 8, "bold"), padx=10, pady=8,
+            cursor="hand2", highlightthickness=0,
+        )
+        self.focus_button.pack(side="left", padx=(0, 7))
         self._pill_button(header_actions, "✦  Workspace", self.open_workspace, fill=ACCENT_DARK, ink=ACCENT)
 
         # Wide hero strip, like a modern AI command dashboard.
         hero = tk.Frame(main, bg="#0C2947", highlightbackground="#1A5274", highlightthickness=1)
+        self.hero_panel = hero
         hero.grid(row=1, column=0, sticky="ew", padx=26, pady=(0, 14))
         hero.grid_columnconfigure(0, weight=1)
         hero_content = tk.Frame(hero, bg="#0C2947")
@@ -669,11 +678,15 @@ class JarvisApp:
         self.root.after_idle(self._adapt_layout)
 
     def _adapt_layout(self, event: tk.Event | None = None) -> None:
-        """Collapse the secondary quick-action rail on narrower windows."""
+        """Adapt the dashboard rail to the current width and focus preference."""
         if event is not None and event.widget is not self.root:
             return
         try:
-            collapse = self.root.winfo_width() < 1240
+            collapse = self.focus_mode or self.root.winfo_width() < 1240
+            if self.focus_mode:
+                self.hero_panel.grid_remove()
+            else:
+                self.hero_panel.grid()
             if collapse == self._quick_rail_collapsed:
                 return
             self._quick_rail_collapsed = collapse
@@ -687,6 +700,18 @@ class JarvisApp:
                 self.chat_card.grid_configure(columnspan=1, padx=(0, 12))
         except tk.TclError:
             return
+
+    def toggle_focus_mode(self) -> None:
+        """Give the conversation more room by hiding dashboard distractions."""
+        self.focus_mode = not self.focus_mode
+        try:
+            self.focus_button.configure(
+                text="Exit focus" if self.focus_mode else "Focus mode",
+                fg=ACCENT if self.focus_mode else TEXT,
+            )
+            self._adapt_layout()
+        except tk.TclError:
+            self.focus_mode = False
 
     def open_spotify_controls(self) -> None:
         """Open a compact Spotify remote using the app's current theme."""
