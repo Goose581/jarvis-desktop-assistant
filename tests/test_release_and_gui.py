@@ -286,6 +286,13 @@ class GuiVisualDesignTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, source)
 
+    def test_quick_launch_is_consolidated_into_the_right_rail(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn('("◴", "Check the time", "What time is it?"', source)
+        self.assertIn('("♫", "Spotify controls", "__spotify_controls__"', source)
+        self.assertIn("callback = self.open_spotify_controls if command == \"__spotify_controls__\"", source)
+        self.assertNotIn('self._section_label(sidebar, "QUICK LAUNCH"', source)
+
     def test_system_snapshot_exposes_live_model_context_and_ollama_state(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn('self.snapshot_model_value = self._snapshot_line(snapshot, "SELECTED MODEL"', source)
