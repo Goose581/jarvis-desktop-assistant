@@ -1285,13 +1285,13 @@ class JarvisApp:
         if self.busy:
             self.status_label.configure(text="Wait for the current response before starting a new conversation.", fg=MUTED)
             return
+        self._save_conversation()
         for child in self.message_frame.winfo_children():
             child.destroy()
         self.message_body_labels.clear()
         self.transcript.clear()
         if hasattr(self, "message_count_label"):
             self.message_count_label.configure(text="0 messages")
-        self._save_conversation()
         self.conversation_id = uuid.uuid4().hex
         self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
         self.add_message("assistant", "New conversation started. How can I help?")
@@ -2024,6 +2024,7 @@ class JarvisApp:
             # A settings or Tk geometry failure must never prevent the window
             # from closing. Preserve the detail in the diagnostic log.
             assistant.log_error("Could not save the desktop window size.", error)
+        self._save_conversation()
         self.closing = True
         assistant.ui_message_callback = None
         try:
