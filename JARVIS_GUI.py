@@ -866,7 +866,9 @@ class JarvisApp:
         try:
             window_width = self.root.winfo_width()
             compact = window_width < 1240
-            collapse = self.focus_mode or compact
+            # Keep the live monitor visible on typical 1360px laptop screens;
+            # collapse it only when the chat would otherwise become cramped.
+            collapse = self.focus_mode or window_width < 1120
 
             # Keep the chat toolbar usable on compact windows: move secondary
             # actions into a More menu rather than letting controls clip.
