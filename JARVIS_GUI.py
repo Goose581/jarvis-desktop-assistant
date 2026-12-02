@@ -207,6 +207,7 @@ class JarvisApp:
         self.busy = False
         self.closing = False
         self._quick_rail_collapsed = False
+        self.last_user_message = ""
         self.history: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}]
         self.transcript: list[tuple[str, str]] = []
         self.conversation_id = uuid.uuid4().hex
@@ -563,6 +564,9 @@ class JarvisApp:
                                              font=("Segoe UI", 7, "bold"))
         self.message_count_label.pack(side="left", padx=(0, 9))
         tk.Button(chat_tools, text="Export", command=self.export_chat, bg="#143451", fg=TEXT,
+                  activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
+                  font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left", padx=(0, 5))
+        tk.Button(chat_tools, text="Retry", command=self.retry_last_request, bg="#143451", fg=TEXT,
                   activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
                   font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left", padx=(0, 5))
         tk.Button(chat_tools, text="History", command=self.open_conversation_history, bg="#143451", fg=TEXT,
@@ -1164,6 +1168,7 @@ class JarvisApp:
             messagebox.showwarning("Message too long", f"Please keep messages under {assistant.MAX_INPUT_LENGTH} characters.")
             return
 
+        self.last_user_message = user_text
         self.input.delete("1.0", "end")
         self.input.configure(fg=TEXT, height=3)
         self.add_message("user", user_text)
@@ -1195,6 +1200,19 @@ class JarvisApp:
             self.queue_assistant_message(f"Something went wrong. Details were saved to {assistant.user_data_dir() / 'jarvis.log'}.")
         finally:
             self.events.put(("done", None))
+
+    def retry_last_request(self) -> None:
+        """Put the previous user request back into the composer and resubmit it."""
+        if self.busy:
+            self.status_label.configure(text="Wait for the current response before retrying.", fg=MUTED)
+            return
+        if not self.last_user_message:
+            self.status_label.configure(text="There is no previous message to retry yet.", fg=MUTED)
+            return
+        self.input.delete("1.0", "end")
+        self.input.insert("1.0", self.last_user_message)
+        self.input.configure(fg=TEXT, height=3)
+        self.send_message()
 
     def use_quick_action(self, command: str) -> None:
         if self.busy:
