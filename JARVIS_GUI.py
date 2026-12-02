@@ -1385,7 +1385,7 @@ class JarvisApp:
         tk.Label(window, text="RECENT CONVERSATIONS", bg=BG, fg=ACCENT,
                  font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=18, pady=(18, 8))
         search_var = tk.StringVar()
-        search_entry = ttk.Entry(window, textvariable=search_var, style="Jarvis.TCombobox")
+        search_entry = tk.Entry(window, textvariable=search_var, bg=PANEL_LIGHT, fg=TEXT, insertbackground=TEXT, relief="flat", font=("Segoe UI", 10))
         search_entry.pack(fill="x", padx=18, pady=(0, 10), ipady=5)
         search_entry.insert(0, "")
         listing = tk.Listbox(window, bg=PANEL, fg=TEXT, selectbackground=BLUE_DARK,
