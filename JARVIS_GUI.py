@@ -228,7 +228,7 @@ class JarvisApp:
         except (OSError, tk.TclError):
             pass
         self.root.geometry(settings.get("window_geometry", "1360x860"))
-        self.root.minsize(960, 640)
+        self.root.minsize(1024, 640)
         self.root.configure(bg=BG)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self.root.report_callback_exception = self._report_tk_exception
@@ -486,7 +486,7 @@ class JarvisApp:
         tk.Label(title_stack, text="Command Centre", bg=BG, fg=TEXT,
                  font=("Segoe UI", 22, "bold")).pack(anchor="w", pady=(1, 0))
         tk.Label(title_stack, text="Your local assistant, tools and ideas — all in one place.",
-                 bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(1, 0))
+                 bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=260, justify="left").pack(anchor="w", pady=(1, 0))
 
         header_actions = tk.Frame(header, bg=BG)
         header_actions.grid(row=0, column=1, sticky="e", padx=(10, 0))
