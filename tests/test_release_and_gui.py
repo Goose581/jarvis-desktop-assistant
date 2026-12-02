@@ -60,19 +60,26 @@ class SystemTelemetryTests(unittest.TestCase):
         self.assertTrue(all(isinstance(value, str) and value for value in values.values()))
 
     def test_active_timer_count_reports_current_scheduler_state(self):
-        self.assertEqual(jarvis.get_active_timer_count(), 0)
-        timer = __import__("threading").Timer(60, lambda: None)
+        import threading
+
         with jarvis._timer_lock:
-            jarvis._active_timers.add(timer)
+            original = set(jarvis._active_timers)
+            jarvis._active_timers.clear()
+        timer = threading.Timer(60, lambda: None)
         try:
+            self.assertEqual(jarvis.get_active_timer_count(), 0)
+            with jarvis._timer_lock:
+                jarvis._active_timers.add(timer)
             self.assertEqual(jarvis.get_active_timer_count(), 0)
             timer.start()
             self.assertEqual(jarvis.get_active_timer_count(), 1)
         finally:
             timer.cancel()
-            timer.join(timeout=1)
+            if timer.is_alive():
+                timer.join(timeout=1)
             with jarvis._timer_lock:
                 jarvis._active_timers.discard(timer)
+                jarvis._active_timers.update(original)
 
     def test_command_centre_displays_live_telemetry_and_unavailable_fallback(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
