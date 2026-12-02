@@ -674,6 +674,7 @@ class JarvisApp:
         self.root.bind("<Control-s>", lambda _event: self.export_chat())
         self.root.bind("<Control-k>", lambda _event: self.open_workspace(focus_search=True))
         self.root.bind("<Control-h>", lambda _event: self.open_conversation_history())
+        self.root.bind("<Control-Shift-f>", lambda _event: self.toggle_focus_mode())
         self.root.bind("<Configure>", self._adapt_layout, add="+")
         self.root.after_idle(self._adapt_layout)
 
