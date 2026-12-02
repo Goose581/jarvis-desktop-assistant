@@ -206,6 +206,7 @@ class JarvisApp:
         self.events: queue.Queue[tuple[str, Any]] = queue.Queue()
         self.busy = False
         self.closing = False
+        self._quick_rail_collapsed = False
         self.history: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}]
         self.transcript: list[tuple[str, str]] = []
         self.conversation_id = uuid.uuid4().hex
@@ -531,12 +532,14 @@ class JarvisApp:
 
         # Conversation card and right-hand quick panel.
         body = tk.Frame(main, bg=BG)
+        self.body = body
         body.grid(row=2, column=0, sticky="nsew", padx=26, pady=(0, 12))
         body.grid_rowconfigure(0, weight=1)
         body.grid_columnconfigure(0, weight=1)
         body.grid_columnconfigure(1, minsize=218)
 
         chat_card = tk.Frame(body, bg="#0A1D32", highlightbackground="#1B3D59", highlightthickness=1)
+        self.chat_card = chat_card
         chat_card.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
         chat_card.grid_rowconfigure(2, weight=1)
         chat_card.grid_columnconfigure(0, weight=1)
@@ -581,6 +584,7 @@ class JarvisApp:
 
         # Right-side command cards and a concise local-system summary.
         rail = tk.Frame(body, bg=BG, width=218)
+        self.quick_rail = rail
         rail.grid(row=0, column=1, sticky="nsew")
         rail.grid_propagate(False)
         tk.Label(rail, text="QUICK LAUNCH", bg=BG, fg=MUTED,
@@ -650,6 +654,28 @@ class JarvisApp:
         self.root.bind("<Control-s>", lambda _event: self.export_chat())
         self.root.bind("<Control-k>", lambda _event: self.open_workspace(focus_search=True))
         self.root.bind("<Control-h>", lambda _event: self.open_conversation_history())
+        self.root.bind("<Configure>", self._adapt_layout, add="+")
+        self.root.after_idle(self._adapt_layout)
+
+    def _adapt_layout(self, event: tk.Event | None = None) -> None:
+        """Collapse the secondary quick-action rail on narrower windows."""
+        if event is not None and event.widget is not self.root:
+            return
+        try:
+            collapse = self.root.winfo_width() < 1240
+            if collapse == self._quick_rail_collapsed:
+                return
+            self._quick_rail_collapsed = collapse
+            if collapse:
+                self.quick_rail.grid_remove()
+                self.body.grid_columnconfigure(1, minsize=0, weight=0)
+                self.chat_card.grid_configure(columnspan=2, padx=(0, 0))
+            else:
+                self.quick_rail.grid()
+                self.body.grid_columnconfigure(1, minsize=218, weight=0)
+                self.chat_card.grid_configure(columnspan=1, padx=(0, 12))
+        except tk.TclError:
+            return
 
     def open_spotify_controls(self) -> None:
         """Open a compact Spotify remote using the app's current theme."""
