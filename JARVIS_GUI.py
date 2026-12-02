@@ -521,7 +521,7 @@ class JarvisApp:
         self.root.grid_columnconfigure(1, weight=1)
 
         # Left navigation rail.
-        sidebar = tk.Frame(self.root, bg=BG, width=218, highlightthickness=0)
+        sidebar = tk.Frame(self.root, bg=BG, width=204, highlightthickness=0)
         sidebar.grid(row=0, column=0, sticky="nsew")
         sidebar.grid_propagate(False)
 
@@ -592,7 +592,7 @@ class JarvisApp:
                  font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=11)
         self.model_label = tk.Label(
             core_card, text=f"{assistant.get_num_ctx():,} token context · On-device",
-            bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=190, justify="left",
+            bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=178, justify="left",
         )
         self.model_label.pack(anchor="w", padx=11, pady=(3, 10))
         self._sidebar_button(bottom, "▦   AI model manager", self.open_model_manager, compact=True)
@@ -619,7 +619,7 @@ class JarvisApp:
         header_actions = tk.Frame(header, bg=BG)
         header_actions.grid(row=0, column=1, sticky="e", padx=(10, 0))
         self.connection_label = tk.Label(
-            header_actions, text="●  CHECKING OLLAMA", bg="#0C2C42", fg=MUTED,
+            header_actions, text="●  CHECKING OLLAMA", bg=BG, fg=MUTED,
             font=("Segoe UI", 8, "bold"), padx=12, pady=9,
             wraplength=185, justify="center",
         )
@@ -680,7 +680,7 @@ class JarvisApp:
         body.grid(row=2, column=0, sticky="nsew", padx=26, pady=(0, 12))
         body.grid_rowconfigure(0, weight=1)
         body.grid_columnconfigure(0, weight=1)
-        body.grid_columnconfigure(1, minsize=218)
+        body.grid_columnconfigure(1, minsize=232)
 
         chat_card = tk.Frame(body, bg=BG, highlightthickness=0)
         self.chat_card = chat_card
@@ -693,11 +693,11 @@ class JarvisApp:
                  font=("Segoe UI", 11, "bold")).pack(side="left")
         chat_tools = tk.Frame(chat_top, bg=BG)
         chat_tools.pack(side="right")
-        self.message_count_label = tk.Label(chat_tools, text="0 messages", bg="#0A1D32", fg=MUTED,
+        self.message_count_label = tk.Label(chat_tools, text="0 messages", bg=BG, fg=MUTED,
                                              font=("Segoe UI", 7, "bold"))
         self.message_count_label.pack(side="left", padx=(0, 9))
-        tk.Button(chat_tools, text="Export", command=self.export_chat, bg="#143451", fg=TEXT,
-                  activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
+        tk.Button(chat_tools, text="Export", command=self.export_chat, bg=BG, fg=MUTED,
+                  activebackground=PANEL, activeforeground=TEXT, relief="flat", bd=0,
                   font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left", padx=(0, 5))
         self.compact_chat_buttons = []
         for label, command in (
@@ -706,8 +706,8 @@ class JarvisApp:
             ("History", self.open_conversation_history),
         ):
             button = tk.Button(
-                chat_tools, text=label, command=command, bg="#143451", fg=TEXT,
-                activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
+                chat_tools, text=label, command=command, bg=BG, fg=MUTED,
+                activebackground=PANEL, activeforeground=TEXT, relief="flat", bd=0,
                 font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2",
             )
             button.pack(side="left", padx=(0, 5))
@@ -722,13 +722,13 @@ class JarvisApp:
         self.chat_tools_menu.add_command(label="Conversation history", command=self.open_conversation_history)
         self.chat_tools_more_button = tk.Menubutton(
             chat_tools, text="More  ▾", menu=self.chat_tools_menu,
-            bg="#143451", fg=TEXT, activebackground=BLUE_DARK,
+            bg=BG, fg=MUTED, activebackground=PANEL,
             activeforeground=ACCENT, relief="flat", bd=0,
             font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2",
         )
         self.chat_tools_more_button.pack_forget()
-        tk.Button(chat_tools, text="New chat", command=self.clear_chat, bg=ACCENT_DARK, fg=ACCENT,
-                  activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
+        tk.Button(chat_tools, text="New chat", command=self.clear_chat, bg=BG, fg=ACCENT,
+                  activebackground=PANEL, activeforeground=ACCENT, relief="flat", bd=0,
                   font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left")
         tk.Frame(chat_card, bg=BG, height=1).grid(row=1, column=0, sticky="ew", padx=16)
 
@@ -752,7 +752,7 @@ class JarvisApp:
         self.chat_canvas.bind_all("<MouseWheel>", self._on_mousewheel)
 
         # Right-side command cards and a concise local-system summary.
-        rail = tk.Frame(body, bg=BG, width=218)
+        rail = tk.Frame(body, bg=BG, width=232)
         self.quick_rail = rail
         rail.grid(row=0, column=1, sticky="nsew")
         rail.grid_propagate(False)
@@ -896,7 +896,7 @@ class JarvisApp:
                 self.chat_card.grid_configure(columnspan=2, padx=(0, 0))
             else:
                 self.quick_rail.grid()
-                self.body.grid_columnconfigure(1, minsize=218, weight=0)
+                self.body.grid_columnconfigure(1, minsize=232, weight=0)
                 self.chat_card.grid_configure(columnspan=1, padx=(0, 12))
         except tk.TclError:
             return
@@ -946,7 +946,7 @@ class JarvisApp:
                 command=lambda chosen=action: self._spotify_panel_action(chosen, "", status),
                 bg=ACCENT_DARK if action == "play_pause" else PANEL_LIGHT,
                 fg=ACCENT if action == "play_pause" else TEXT,
-                activebackground=BLUE_DARK, activeforeground=TEXT,
+                activebackground=PANEL, activeforeground=ACCENT,
                 font=("Segoe UI", 9, "bold"), relief="flat", bd=0,
                 padx=10, pady=11, cursor="hand2",
             )
@@ -980,17 +980,17 @@ class JarvisApp:
         volume_buttons.pack(fill="x")
         tk.Button(
             volume_buttons, text="− 5%", command=lambda: self._spotify_volume_adjust("volume_down", status, volume_value, volume_readout),
-            bg=PANEL_LIGHT, fg=TEXT, activebackground=BLUE_DARK, activeforeground=TEXT,
+            bg=PANEL_LIGHT, fg=TEXT, activebackground=PANEL, activeforeground=ACCENT,
             font=("Segoe UI", 8, "bold"), relief="flat", bd=0, padx=12, pady=7, cursor="hand2",
         ).pack(side="left", padx=(0, 6))
         tk.Button(
             volume_buttons, text="+ 5%", command=lambda: self._spotify_volume_adjust("volume_up", status, volume_value, volume_readout),
-            bg=PANEL_LIGHT, fg=TEXT, activebackground=BLUE_DARK, activeforeground=TEXT,
+            bg=PANEL_LIGHT, fg=TEXT, activebackground=PANEL, activeforeground=ACCENT,
             font=("Segoe UI", 8, "bold"), relief="flat", bd=0, padx=12, pady=7, cursor="hand2",
         ).pack(side="left", padx=6)
         mute_button = tk.Button(
             volume_buttons, text="Mute Spotify", bg=ACCENT_DARK, fg=ACCENT,
-            activebackground=BLUE_DARK, activeforeground=TEXT,
+            activebackground=PANEL, activeforeground=ACCENT,
             font=("Segoe UI", 8, "bold"), relief="flat", bd=0, padx=12, pady=7, cursor="hand2",
         )
         mute_button.pack(side="right")
@@ -1097,17 +1097,17 @@ class JarvisApp:
             pass
 
     def _section_label(self, parent: tk.Widget, text: str, top: int = 0) -> None:
-        tk.Label(parent, text=text, bg=SIDEBAR, fg="#6589A7", font=("Segoe UI", 7, "bold")).pack(
+        tk.Label(parent, text=text, bg=BG, fg="#6589A7", font=("Segoe UI", 7, "bold")).pack(
             anchor="w", padx=22, pady=(top, 7)
         )
 
     def _quick_action_button(self, parent: tk.Widget, icon: str, label: str, command) -> None:
-        row = tk.Frame(parent, bg=SIDEBAR)
+        row = tk.Frame(parent, bg=BG)
         row.pack(fill="x", padx=14, pady=1)
-        tk.Label(row, text=icon, bg=SIDEBAR, fg=ACCENT, width=3,
+        tk.Label(row, text=icon, bg=BG, fg=ACCENT, width=3,
                  font=("Segoe UI", 10, "bold")).pack(side="left")
-        button = tk.Button(row, text=label, command=command, anchor="w", bg=SIDEBAR, fg=MUTED,
-                           activebackground="#10334F", activeforeground=TEXT,
+        button = tk.Button(row, text=label, command=command, anchor="w", bg=BG, fg=MUTED,
+                           activebackground=PANEL, activeforeground=TEXT,
                            font=("Segoe UI", 9), relief="flat", bd=0, highlightthickness=0,
                            padx=3, pady=7, cursor="hand2")
         button.pack(side="left", fill="x", expand=True)
@@ -1124,24 +1124,24 @@ class JarvisApp:
 
     @staticmethod
     def _snapshot_line(parent: tk.Widget, label: str, value: str, value_color: str) -> tk.Label:
-        row = tk.Frame(parent, bg="#0D233A")
+        row = tk.Frame(parent, bg=BG)
         row.pack(fill="x", padx=10, pady=3)
-        tk.Label(row, text=label, bg="#0D233A", fg="#6F93AC", font=("Segoe UI", 7, "bold")).pack(anchor="w")
-        value_label = tk.Label(row, text=value, bg="#0D233A", fg=value_color,
-                               font=("Segoe UI", 8, "bold"), wraplength=185, justify="left")
+        tk.Label(row, text=label, bg=BG, fg="#6F93AC", font=("Segoe UI", 7, "bold")).pack(anchor="w")
+        value_label = tk.Label(row, text=value, bg=BG, fg=value_color,
+                               font=("Segoe UI", 8, "bold"), wraplength=205, justify="left")
         value_label.pack(anchor="w", pady=(1, 0))
         return value_label
 
     def _sidebar_button(self, parent: tk.Widget, text: str, command, primary: bool = False, compact: bool = False) -> None:
         button = tk.Button(
             parent, text=text, command=command, anchor="w",
-            bg="#103A58" if primary else SIDEBAR,
+            bg=ACCENT_DARK if primary else BG,
             fg=ACCENT if primary else MUTED,
-            activebackground="#164968", activeforeground=TEXT,
+            activebackground=PANEL, activeforeground=TEXT,
             font=("Segoe UI", 9, "bold" if primary else "normal"),
             relief="flat", bd=0, padx=12, pady=8 if compact else 10,
             cursor="hand2", highlightthickness=1 if primary else 0,
-            highlightbackground="#1B5974" if primary else SIDEBAR,
+            highlightbackground=ACCENT_DARK if primary else BG,
         )
         button.pack(fill="x", padx=12 if compact else 14, pady=3 if compact else 2)
 
@@ -1327,7 +1327,7 @@ class JarvisApp:
                 pass
 
         menu = tk.Menu(self.root, tearoff=False, bg=PANEL, fg=TEXT,
-                       activebackground=BLUE_DARK, activeforeground=TEXT)
+                       activebackground=PANEL, activeforeground=ACCENT)
         menu.add_command(label="Copy message", command=lambda value=str(message): self._copy_message(value))
         for widget in (bubble, heading, body):
             widget.bind("<Button-3>", lambda event, popup=menu: popup.tk_popup(event.x_root, event.y_root))
