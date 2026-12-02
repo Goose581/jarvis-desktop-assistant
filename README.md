@@ -12,6 +12,10 @@
 - Updated app, launcher, installer, build and release metadata to v1.8.0.
 - Added four original built-in timer alarm sounds, sound previews, and import/remove controls for WAV and MP3 files. Imported sounds and the selected alarm are saved under `%LOCALAPPDATA%\JARVIS\alarm_sounds` and survive application updates.
 - Alarm previews are blocked while a countdown is active; selected timer alarms play for ten seconds. WAV imports are validated before being copied into user data.
+- Recent conversations are saved locally and restored at startup; open earlier sessions from the History control or press Ctrl+H. The store is capped at 25 sessions and 2 MB.
+- Assistant Settings are grouped into Appearance, AI & model, and Timer & sound tabs. The dashboard adapts at narrower window widths, and Windows high-DPI scaling is enabled at startup.
+- Retry the previous request from the chat toolbar. Text pasting verifies the clipboard and restores its previous contents only if you have not copied something else during the countdown.
+- WAV and MP3 playback stop the previous audio backend before switching, preventing overlapping previews.
 - The full dashboard redesign and remaining ten quality improvements are still in progress; this branch is not yet a finished v1.8.0 release.
 - The existing Windows launcher automatically checks the latest GitHub Release at startup. When a newer release contains both the update ZIP and SHA-256 file, it downloads the package, verifies the checksum, stages it, swaps the app folder with rollback protection, and relaunches J.A.R.V.I.S. If checking/downloading fails, the installed version still starts. Settings and Ollama model data remain in the per-user data folders.
 - To publish this release, set the GitHub tag and title to `v1.8.0` and attach the Windows update ZIP, checksum and setup executable after a successful Windows build.
