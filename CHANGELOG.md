@@ -8,6 +8,13 @@
 - Add four original built-in timer sounds, a persistent sound selector, three-second previews, and import/remove controls for validated PCM WAV and MP3 files. MP3 decoding is bundled through pygame-ce.
 - Store imported sounds and generated built-in sound files in `%LOCALAPPDATA%\JARVIS\alarm_sounds`, outside the install folder, so updates preserve them.
 - Keep timer alarms at ten seconds and block previews while a countdown is active; add regression tests for sound catalog, import validation, persistence, removal and preview safety.
+- Add persistent local conversation history: restore the latest chat at startup, reopen up to 25 recent sessions, and save atomically in the per-user J.A.R.V.I.S. data folder with a 2 MB storage bound.
+- Reorganise Assistant Settings into Appearance, AI & model, and Timer & sound tabs, with theme-aware tab styling.
+- Make the dashboard responsive: the secondary quick-action rail collapses on narrower windows, and Windows DPI awareness is enabled before Tkinter starts.
+- Add one-click retry for the last user request and a Ctrl+H shortcut for conversation history.
+- Improve text pasting by verifying the clipboard before pasting, retrying one transient mismatch, and restoring the previous clipboard only when the user has not changed it during the countdown.
+- Stop the previous audio backend before switching WAV/MP3 previews, and stop only the backend that actually owns the current playback stream.
+- Add regression tests for conversation restore/storage limits, responsive layout, tabbed settings, retry controls, clipboard safety and WAV/MP3 backend switching.
 - The redesigned dashboard and the remaining quality improvements are still in development; do not publish this branch as complete yet.
 - The wider dashboard redesign and the ten quality improvements are being developed and tested incrementally; this entry does not claim those remaining items are complete.
 
