@@ -2126,9 +2126,15 @@ class JarvisApp:
             # A settings or Tk geometry failure must never prevent the window
             # from closing. Preserve the detail in the diagnostic log.
             assistant.log_error("Could not save the desktop window size.", error)
-        self._save_conversation()
+        if hasattr(self, "transcript"):
+            self._save_conversation()
         self.closing = True
         assistant.ui_message_callback = None
+        try:
+            assistant.cancel_timers()
+            assistant.stop_timer_sound()
+        except Exception as error:
+            assistant.log_error("Could not stop timer activity during shutdown.", error)
         try:
             self.root.unbind_all("<MouseWheel>")
             self.root.destroy()
