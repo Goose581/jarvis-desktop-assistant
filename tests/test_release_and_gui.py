@@ -10,9 +10,41 @@ from unittest.mock import Mock, patch
 
 import JARVIS as jarvis
 import JARVIS_GUI as jarvis_gui
+import launcher as jarvis_launcher
 from JARVIS_GUI import JarvisApp
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+class UpdaterApprovalMigrationTests(unittest.TestCase):
+    def test_legacy_auto_install_setting_is_migrated_to_prompt_and_persisted(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            config_path = root / "update_config.json"
+            config_path.write_text(
+                '{"github_repo":"Goose581/jarvis-desktop-assistant","auto_install":true}',
+                encoding="utf-8",
+            )
+            config = jarvis_launcher.load_config(root)
+            self.assertFalse(config["auto_install"])
+            self.assertTrue(config["approval_prompt_migrated"])
+            saved = __import__("json").loads(config_path.read_text(encoding="utf-8"))
+            self.assertFalse(saved["auto_install"])
+            self.assertTrue(saved["approval_prompt_migrated"])
+            self.assertFalse(jarvis_launcher.auto_install_enabled(config))
+
+    def test_migration_runs_once_and_preserves_later_user_choice(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            config_path = root / "update_config.json"
+            config_path.write_text(
+                '{"github_repo":"Goose581/jarvis-desktop-assistant",'
+                '"auto_install":true,"approval_prompt_migrated":true}',
+                encoding="utf-8",
+            )
+            config = jarvis_launcher.load_config(root)
+            self.assertTrue(config["auto_install"])
+            self.assertTrue(jarvis_launcher.auto_install_enabled(config))
 
 
 class ReleaseMetadataTests(unittest.TestCase):
