@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import JARVIS as jarvis
+import JARVIS_GUI as jarvis_gui
 from JARVIS_GUI import JarvisApp
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -196,6 +197,27 @@ class GuiVisualDesignTests(unittest.TestCase):
         self.assertIn("self.root.winfo_width() < 1240", source)
         self.assertIn("self.quick_rail.grid_remove()", source)
         self.assertIn("self.chat_card.grid_configure(columnspan=2", source)
+
+    def test_focus_mode_expands_chat_and_hides_dashboard_panels(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn('command=self.toggle_focus_mode', source)
+        self.assertIn('self.hero_panel.grid_remove()', source)
+        self.assertIn('collapse = self.focus_mode or self.root.winfo_width() < 1240', source)
+        self.assertIn('text="Exit focus" if self.focus_mode else "Focus mode"', source)
+
+    def test_focus_mode_toggle_updates_state_and_layout(self):
+        app = JarvisApp.__new__(JarvisApp)
+        app.focus_mode = False
+        app.focus_button = Mock()
+        app._adapt_layout = Mock()
+        app.toggle_focus_mode()
+        self.assertTrue(app.focus_mode)
+        app.focus_button.configure.assert_called_with(text="Exit focus", fg=jarvis_gui.ACCENT)
+        app._adapt_layout.assert_called_once_with()
+        app.toggle_focus_mode()
+        self.assertFalse(app.focus_mode)
+        self.assertEqual(app.focus_button.configure.call_args.kwargs["text"], "Focus mode")
+        self.assertEqual(app._adapt_layout.call_count, 2)
 
     def test_windows_dpi_awareness_is_requested_before_tk_root_creation(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
