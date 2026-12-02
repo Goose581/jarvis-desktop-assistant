@@ -443,7 +443,8 @@ class ConversationHistoryTests(unittest.TestCase):
 
     def test_conversation_history_supports_live_search(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        history = source[source.index("def open_conversation_history"):source.index("def _adapt_layout")]
+        history_start = source.index("def open_conversation_history")
+        history = source[history_start:source.index("def clear_chat", history_start)]
         self.assertIn("search_var = tk.StringVar()", history)
         self.assertIn("search_var.trace_add(\"write\", render_history)", history)
         self.assertIn("query not in preview.casefold()", history)
