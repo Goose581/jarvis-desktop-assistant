@@ -823,3 +823,6 @@ class ProductivityFeatureTests(unittest.TestCase):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn('bool(previous.get("pinned", False))', source)
         self.assertIn('item.get("pinned")', source)
+        history = source[source.index("def open_conversation_history"):source.index("def clear_chat", source.index("def open_conversation_history"))]
+        self.assertIn("records[:] = (", history)
+        self.assertIn("if item.get(\"pinned\")", history)
