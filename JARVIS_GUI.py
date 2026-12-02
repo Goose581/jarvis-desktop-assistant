@@ -1351,6 +1351,7 @@ class JarvisApp:
                 child.destroy()
             self.message_body_labels.clear()
             self.transcript.clear()
+            self.last_user_message = ""
             self._loading_conversation = True
             try:
                 for item in record.get("transcript", [])[-MAX_TRANSCRIPT_MESSAGES:]:
