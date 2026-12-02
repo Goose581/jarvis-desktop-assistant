@@ -773,3 +773,47 @@ class V180AlarmSoundTests(unittest.TestCase):
         for marker in ("Import WAV / MP3…", "*.mp3", "Remove imported", "Preview", "preview_timer_alarm_sound", "import_timer_alarm_sound"):
             with self.subTest(marker=marker):
                 self.assertIn(marker, source)
+
+
+class ProductivityFeatureTests(unittest.TestCase):
+    def test_command_palette_filters_case_insensitively(self):
+        commands = [("Quick Notes", object()), ("Reminders", object()), ("Explore Workspace", object())]
+        self.assertEqual(
+            [name for name, _action in jarvis_gui._filter_command_palette(commands, "NOTE")],
+            ["Quick Notes"],
+        )
+        self.assertEqual(len(jarvis_gui._filter_command_palette(commands, "")), 3)
+
+    def test_json_conversation_export_is_versioned_and_excludes_internal_messages(self):
+        payload = jarvis_gui._conversation_export_payload(
+            "session-123",
+            [("user", "Hello"), ("assistant", "Hi there"), ("system", "hidden prompt"), ("tool", "internal result")],
+        )
+        self.assertEqual(payload["format"], "jarvis-conversation")
+        self.assertEqual(payload["format_version"], 1)
+        self.assertEqual(payload["conversation_id"], "session-123")
+        self.assertEqual(
+            payload["messages"],
+            [{"role": "user", "content": "Hello"}, {"role": "assistant", "content": "Hi there"}],
+        )
+        self.assertTrue(payload["exported_at"])
+
+    def test_productivity_screens_and_shortcut_are_wired_into_gui(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        for marker in (
+            'self.root.bind("<Control-k>", lambda _event: self.open_command_palette())',
+            "def open_command_palette",
+            "def open_notes_manager",
+            "workspace.SnippetManager()",
+            "def open_reminders_manager",
+            "workspace.ReminderManager()",
+            "Pin / Unpin",
+            '("JSON conversation", "*.json")',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, source)
+
+    def test_pinned_conversation_state_is_preserved_when_saving(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn('bool(previous.get("pinned", False))', source)
+        self.assertIn('item.get("pinned")', source)
