@@ -398,6 +398,13 @@ class ConversationHistoryTests(unittest.TestCase):
                 self.assertIn(label, source)
         self.assertIn('"Jarvis.TNotebook.Tab"', source)
 
+    def test_retry_last_request_is_available_in_chat_toolbar(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn('text="Retry", command=self.retry_last_request', source)
+        self.assertIn("def retry_last_request", source)
+        self.assertIn("self.last_user_message = str(message)", source)
+        self.assertIn("self.send_message()", source)
+
     def test_saved_conversation_history_has_keyboard_shortcut(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn('self.root.bind("<Control-h>", lambda _event: self.open_conversation_history())', source)
