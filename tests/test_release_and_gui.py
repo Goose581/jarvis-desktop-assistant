@@ -53,6 +53,46 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertRegex(config.get("github_repo", ""), r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
+class ComposerDraftTests(unittest.TestCase):
+    def test_draft_round_trips_unicode_and_newlines(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "chat_draft.json"
+            expected = "Please summarise this project\\nKeep the headings and emojis ✓"
+            self.assertTrue(jarvis_gui._store_composer_draft(path, expected))
+            self.assertEqual(jarvis_gui._load_composer_draft(path), expected)
+
+    def test_empty_draft_removes_saved_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "chat_draft.json"
+            self.assertTrue(jarvis_gui._store_composer_draft(path, "unsent text"))
+            self.assertTrue(path.exists())
+            self.assertTrue(jarvis_gui._store_composer_draft(path, "  \\n"))
+            self.assertFalse(path.exists())
+            self.assertEqual(jarvis_gui._load_composer_draft(path), "")
+
+    def test_draft_is_bounded_to_assistant_input_limit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "chat_draft.json"
+            long_text = "x" * (jarvis.MAX_INPUT_LENGTH + 100)
+            self.assertTrue(jarvis_gui._store_composer_draft(path, long_text))
+            self.assertEqual(len(jarvis_gui._load_composer_draft(path)), jarvis.MAX_INPUT_LENGTH)
+
+    def test_corrupt_or_oversized_draft_is_ignored(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "chat_draft.json"
+            path.write_text("{not valid json", encoding="utf-8")
+            self.assertEqual(jarvis_gui._load_composer_draft(path), "")
+            path.write_text('{"draft":"' + ("x" * 30000) + '"}', encoding="utf-8")
+            self.assertEqual(jarvis_gui._load_composer_draft(path), "")
+
+    def test_composer_draft_is_debounced_restored_and_cleared_after_send(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn("self.root.after(650, self._save_composer_draft)", source)
+        self.assertIn("self._restore_composer_draft()", source)
+        self.assertIn('self._composer_draft_path(), "", max_length=assistant.MAX_INPUT_LENGTH', source)
+        self.assertIn("self._save_composer_draft()", source)
+
+
 class SystemTelemetryTests(unittest.TestCase):
     def test_telemetry_returns_explicit_fields_without_inventing_values(self):
         values = jarvis_gui._read_windows_system_telemetry()
