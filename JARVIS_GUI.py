@@ -1114,9 +1114,15 @@ class JarvisApp:
             draft = self.input.get("1.0", "end-1c")
             if draft == "Ask J.A.R.V.I.S. anything…":
                 draft = ""
-            _store_composer_draft(
+            saved = _store_composer_draft(
                 self._composer_draft_path(), draft, max_length=assistant.MAX_INPUT_LENGTH,
             )
+            if saved and not self.busy and hasattr(self, "status_label"):
+                self.status_label.configure(
+                    text="Draft saved locally · not sent" if draft.strip()
+                    else "ENTER TO SEND   ·   SHIFT + ENTER FOR A NEW LINE",
+                    fg=ACCENT if draft.strip() else MUTED,
+                )
         except tk.TclError as error:
             assistant.log_error("The current chat draft could not be read for saving.", error)
 
