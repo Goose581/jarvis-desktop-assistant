@@ -1409,7 +1409,13 @@ class JarvisApp:
             listing.delete(0, "end")
             for item in records:
                 title = str(item.get("title", "Conversation"))
-                preview = " ".join(str(message) for role, message in item.get("transcript", []) if role in {"user", "assistant"})
+                transcript_items = item.get("transcript", [])
+                preview_parts = [
+                    entry[1] for entry in transcript_items
+                    if isinstance(entry, list) and len(entry) == 2
+                    and entry[0] in {"user", "assistant"} and isinstance(entry[1], str)
+                ] if isinstance(transcript_items, list) else []
+                preview = " ".join(preview_parts)
                 if query and query not in title.casefold() and query not in preview.casefold():
                     continue
                 visible_records.append(item)
