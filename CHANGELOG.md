@@ -1,4 +1,9 @@
 ## v1.8.0 — GUI redesign and quality update
+- Added a keyboard-first command palette on Ctrl+K for searching and launching common J.A.R.V.I.S. actions.
+- Added a dedicated Quick Notes manager backed by the existing per-user snippet store; notes can be created, edited, searched by name in the list, and deleted locally.
+- Added a dedicated Reminders manager to create, review, dismiss and delete reminders; alerts are checked while J.A.R.V.I.S. is running.
+- Added pin/unpin controls to conversation history, preserving pinned state across saves and sorting pinned sessions first.
+- Expanded conversation export to portable, versioned JSON, and improved Markdown exports with headings and export timestamps; existing TXT export remains supported.
 - Add autosave and recovery for unsent chat drafts, stored locally in the J.A.R.V.I.S. user-data folder and restored into the composer after relaunch.
 - Show a local “Draft saved” indicator after the debounced write succeeds, and clear it when the composer is empty.
 - Debounce draft writes, cap saved text at the normal message limit, clear the saved draft after sending, and ignore corrupt or oversized draft files safely.
