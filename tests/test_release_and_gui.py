@@ -53,6 +53,24 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertRegex(config.get("github_repo", ""), r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
+class SystemTelemetryTests(unittest.TestCase):
+    def test_telemetry_returns_explicit_fields_without_inventing_values(self):
+        values = jarvis_gui._read_windows_system_telemetry()
+        self.assertEqual(set(values), {"cpu", "memory", "disk"})
+        self.assertTrue(all(isinstance(value, str) and value for value in values.values()))
+
+    def test_command_centre_displays_live_telemetry_and_unavailable_fallback(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn("LIVE SYSTEM TELEMETRY", source)
+        self.assertIn('"cpu": "Unavailable"', source)
+        self.assertIn('values.get("memory", "Unavailable")', source)
+        self.assertIn('values.get("disk", "Unavailable")', source)
+        self.assertIn('self.root.after(5000, self._refresh_system_telemetry)', source)
+        self.assertIn("GlobalMemoryStatusEx", source)
+        self.assertIn("GetSystemTimes", source)
+        self.assertIn("shutil.disk_usage", source)
+
+
 class GuiShutdownTests(unittest.TestCase):
     class FakeRoot:
         def __init__(self, geometry_error: Exception | None = None):
