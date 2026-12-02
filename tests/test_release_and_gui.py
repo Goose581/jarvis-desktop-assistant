@@ -237,7 +237,7 @@ class GuiVisualDesignTests(unittest.TestCase):
         assistant_source = (PROJECT_ROOT / "JARVIS.py").read_text(encoding="utf-8")
         self.assertIn('settings.get("window_geometry", "1360x860")', gui_source)
         self.assertIn('"window_geometry": "1360x860"', assistant_source)
-        self.assertIn("self.root.minsize(1080, 700)", gui_source)
+        self.assertIn("self.root.minsize(960, 640)", gui_source)
 
 
 class GuiThemeTests(unittest.TestCase):
