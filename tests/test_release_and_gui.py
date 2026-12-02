@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import queue
 import re
 import tempfile
 import unittest
@@ -145,6 +146,32 @@ class GuiVisualDesignTests(unittest.TestCase):
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, source)
+
+    def test_ollama_worker_retries_transient_offline_state_three_times(self):
+        app = JarvisApp.__new__(JarvisApp)
+        app.events = queue.Queue()
+        app.closing = False
+        with patch.object(jarvis, "check_ollama_status", side_effect=[
+            (False, "Ollama offline · connection refused"),
+            (False, "Ollama offline · connection refused"),
+            (True, "Ollama online · gemma4:e2b ready"),
+        ]) as check_status, patch("JARVIS_GUI.threading.Event") as event_factory:
+            event_factory.return_value.wait = Mock()
+            app._connection_check_worker()
+        self.assertEqual(check_status.call_count, 3)
+        self.assertEqual(app.events.get_nowait(), ("connection_retry", 2))
+        self.assertEqual(app.events.get_nowait(), ("connection_retry", 3))
+        self.assertEqual(app.events.get_nowait(), ("status", (True, "Ollama online · gemma4:e2b ready")))
+
+    def test_ollama_worker_does_not_retry_missing_model(self):
+        app = JarvisApp.__new__(JarvisApp)
+        app.events = queue.Queue()
+        app.closing = False
+        missing_model = (False, "Ollama online · gemma4:e2b missing · installed: llama3.2:1b")
+        with patch.object(jarvis, "check_ollama_status", return_value=missing_model) as check_status:
+            app._connection_check_worker()
+        check_status.assert_called_once_with()
+        self.assertEqual(app.events.get_nowait(), ("status", missing_model))
 
     def test_ollama_startup_retries_only_transient_offline_states(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
