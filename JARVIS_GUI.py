@@ -2,12 +2,25 @@
 
 from __future__ import annotations
 
+import datetime
+import json
+import os
+import platform
 import queue
+import shutil
+import time
+import sys
 import threading
+import uuid
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from pathlib import Path
 from typing import Any
+
+try:
+    from PIL import Image, ImageTk
+except ImportError:  # Keep source-mode startup resilient if Pillow is unavailable.
+    Image = ImageTk = None
 
 import JARVIS as assistant
 import jarvis_workspace as workspace
@@ -33,6 +46,124 @@ SUCCESS = "#55E0A2"
 MAX_DISPLAY_MESSAGES = 120
 MAX_TRANSCRIPT_MESSAGES = 2000
 MAX_EVENTS_PER_TICK = 100
+
+MAX_SAVED_DRAFT_BYTES = 24 * 1024
+
+
+def _load_composer_draft(path: Path, *, max_length: int = 5000) -> str:
+    """Load a bounded local unsent draft; malformed or oversized files are ignored."""
+    try:
+        if path.stat().st_size > MAX_SAVED_DRAFT_BYTES:
+            raise ValueError("Saved draft exceeds the allowed size.")
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        draft = payload.get("draft", "") if isinstance(payload, dict) else ""
+        return draft[:max_length] if isinstance(draft, str) else ""
+    except FileNotFoundError:
+        return ""
+    except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
+        assistant.log_error("A saved chat draft could not be restored.", error)
+        return ""
+
+
+def _store_composer_draft(path: Path, draft: str, *, max_length: int = 5000) -> bool:
+    """Atomically persist a bounded unsent draft in the per-user data directory."""
+    try:
+        cleaned = str(draft)[:max_length]
+        if not cleaned.strip():
+            path.unlink(missing_ok=True)
+            return True
+        encoded = json.dumps({"draft": cleaned}, ensure_ascii=False)
+        if len(encoded.encode("utf-8")) > MAX_SAVED_DRAFT_BYTES:
+            raise ValueError("Chat draft exceeds the allowed storage size.")
+        temporary = path.with_name(path.name + ".tmp")
+        temporary.write_text(encoded, encoding="utf-8")
+        temporary.replace(path)
+        return True
+    except (OSError, TypeError, ValueError) as error:
+        assistant.log_error("The unsent chat draft could not be saved.", error)
+        return False
+
+
+def _filter_command_palette(commands: list[tuple[str, Any]], query: str) -> list[tuple[str, Any]]:
+    """Return palette commands matching a case-insensitive query."""
+    needle = str(query).strip().casefold()
+    if not needle:
+        return list(commands)
+    return [item for item in commands if needle in str(item[0]).casefold()]
+
+
+def _conversation_export_payload(conversation_id: str, transcript: list[tuple[str, str]]) -> dict[str, Any]:
+    """Build a portable, versioned JSON export without internal prompts or tool state."""
+    messages = [
+        {"role": role, "content": str(content)}
+        for role, content in transcript
+        if role in {"user", "assistant"} and str(content).strip()
+    ]
+    return {
+        "format": "jarvis-conversation",
+        "format_version": 1,
+        "app_version": assistant.APP_VERSION,
+        "conversation_id": str(conversation_id),
+        "exported_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "messages": messages,
+    }
+
+
+def _read_windows_system_telemetry() -> dict[str, str]:
+    """Read live CPU, memory and disk figures; unavailable data stays explicit."""
+    result = {"cpu": "Unavailable", "memory": "Unavailable", "disk": "Unavailable"}
+    if os.name != "nt":
+        return result
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class FILETIME(ctypes.Structure):
+            _fields_ = [("dwLowDateTime", wintypes.DWORD), ("dwHighDateTime", wintypes.DWORD)]
+
+        def filetime_value(value: FILETIME) -> int:
+            return (value.dwHighDateTime << 32) | value.dwLowDateTime
+
+        idle_a, kernel_a, user_a = FILETIME(), FILETIME(), FILETIME()
+        idle_b, kernel_b, user_b = FILETIME(), FILETIME(), FILETIME()
+        get_times = ctypes.windll.kernel32.GetSystemTimes
+        if get_times(ctypes.byref(idle_a), ctypes.byref(kernel_a), ctypes.byref(user_a)):
+            time.sleep(0.25)
+            if get_times(ctypes.byref(idle_b), ctypes.byref(kernel_b), ctypes.byref(user_b)):
+                idle_delta = filetime_value(idle_b) - filetime_value(idle_a)
+                total_delta = (
+                    filetime_value(kernel_b) - filetime_value(kernel_a)
+                    + filetime_value(user_b) - filetime_value(user_a)
+                )
+                if total_delta > 0:
+                    percent = max(0.0, min(100.0, (1 - idle_delta / total_delta) * 100))
+                    result["cpu"] = f"{percent:.0f}%"
+
+        class MEMORYSTATUSEX(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", wintypes.DWORD), ("dwMemoryLoad", wintypes.DWORD),
+                ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        memory = MEMORYSTATUSEX()
+        memory.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)) and memory.ullTotalPhys:
+            used = memory.ullTotalPhys - memory.ullAvailPhys
+            gib = 1024 ** 3
+            result["memory"] = f"{used / gib:.1f} / {memory.ullTotalPhys / gib:.1f} GB ({memory.dwMemoryLoad}%)"
+
+        drive = Path.home().anchor or "C:\\"
+        disk = shutil.disk_usage(drive)
+        gib = 1024 ** 3
+        result["disk"] = f"{disk.free / gib:.0f} GB free / {disk.total / gib:.0f} GB"
+    except Exception as error:
+        assistant.log_error("Could not read live Windows system telemetry.", error)
+    return result
+
+
 
 
 # Built-in palettes share semantic colour roles so the entire desktop app,
@@ -198,11 +329,19 @@ class JarvisApp:
         self.events: queue.Queue[tuple[str, Any]] = queue.Queue()
         self.busy = False
         self.closing = False
+        self._quick_rail_collapsed = False
+        self.focus_mode = False
+        self.last_user_message = ""
         self.history: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}]
         self.transcript: list[tuple[str, str]] = []
+        self.conversation_id = uuid.uuid4().hex
+        self.saved_conversations: list[dict[str, Any]] = []
+        self._loading_conversation = False
         self.message_body_labels: list[tk.Label] = []
         self.workspace_window: tk.Toplevel | None = None
         self._notified_reminder_ids: set[str] = set()
+        self._draft_save_job: str | None = None
+        self._telemetry_refreshing = False
         settings = assistant.load_settings()
 
         self.root.title(f"{assistant.APP_NAME} — Desktop Assistant")
@@ -211,7 +350,7 @@ class JarvisApp:
         except (OSError, tk.TclError):
             pass
         self.root.geometry(settings.get("window_geometry", "1360x860"))
-        self.root.minsize(1080, 700)
+        self.root.minsize(1024, 640)
         self.root.configure(bg=BG)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self.root.report_callback_exception = self._report_tk_exception
@@ -226,15 +365,20 @@ class JarvisApp:
         assistant.set_voice_enabled(self.voice_var.get(), persist=False)
         assistant.ui_message_callback = self.queue_assistant_message
 
-        self.add_message(
-            "assistant",
-            "I'm online and ready. Ask me anything, or use one of the quick actions to get started.\n\n"
-            "I can reason with Gemma, calculate using BIDMAS, search the web, open apps, "
-            "manage your notes and reminders, and launch 25 built-in Workspace tools.",
-        )
+        self._restore_latest_conversation()
+        self._restore_composer_draft()
+        if not self.transcript:
+            self.add_message(
+                "assistant",
+                "I'm online and ready. Ask me anything, or use one of the quick actions to get started.\n\n"
+                "I can reason with Gemma, calculate using BIDMAS, search the web, open apps, "
+                "manage your notes and reminders, and launch Workspace tools.",
+            )
         self.root.after(100, self._drain_events)
         self.root.after(250, self._start_connection_check)
         self.root.after(4000, self._poll_reminders)
+        self.root.after(900, self._refresh_system_telemetry)
+        self.root.after(30_000, self._start_connection_check)
         self.input.focus_set()
 
     def _walk_widgets(self, parent: tk.Misc):
@@ -295,6 +439,16 @@ class JarvisApp:
         try:
             self.root.configure(bg=palette["BG"])
             style = ttk.Style(self.root)
+            style.configure("Jarvis.TNotebook", background=palette["BG"], borderwidth=0)
+            style.configure(
+                "Jarvis.TNotebook.Tab", padding=(14, 9), background=palette["PANEL_LIGHT"],
+                foreground=palette["TEXT"], borderwidth=0, font=("Segoe UI", 9, "bold"),
+            )
+            style.map(
+                "Jarvis.TNotebook.Tab",
+                background=[("selected", palette["PANEL"])],
+                foreground=[("selected", palette["ACCENT"])],
+            )
             style.configure(
                 "Jarvis.TCombobox", fieldbackground=palette["PANEL_LIGHT"],
                 background=palette["PANEL_LIGHT"], foreground=palette["TEXT"],
@@ -332,6 +486,16 @@ class JarvisApp:
             arrowcolor=MUTED,
             relief="flat",
         )
+        style.configure("Jarvis.TNotebook", background=BG, borderwidth=0)
+        style.configure(
+            "Jarvis.TNotebook.Tab", padding=(14, 9), background=PANEL_LIGHT,
+            foreground=TEXT, borderwidth=0, font=("Segoe UI", 9, "bold"),
+        )
+        style.map(
+            "Jarvis.TNotebook.Tab",
+            background=[("selected", PANEL)],
+            foreground=[("selected", ACCENT)],
+        )
         style.configure(
             "Jarvis.TCombobox",
             fieldbackground=PANEL_LIGHT,
@@ -363,11 +527,26 @@ class JarvisApp:
 
         brand = tk.Frame(sidebar, bg=SIDEBAR)
         brand.pack(fill="x", padx=20, pady=(24, 18))
-        brand_icon = tk.Canvas(brand, width=48, height=48, bg=SIDEBAR, highlightthickness=0)
-        brand_icon.pack(side="left", padx=(0, 11))
-        brand_icon.create_oval(3, 3, 45, 45, fill="#103E59", outline=ACCENT, width=2)
-        brand_icon.create_oval(10, 10, 38, 38, outline=BLUE, width=1)
-        brand_icon.create_text(24, 24, text="J", fill=TEXT, font=("Segoe UI", 18, "bold"))
+        # Use the exact generated brand artwork used by the Windows executable.
+        # Keep a reference on the app so Tkinter does not garbage-collect the image.
+        brand_icon_path = assistant.resource_path(Path("assets") / "jarvis.png")
+        self.brand_logo_image = None
+        if Image is not None and ImageTk is not None:
+            try:
+                with Image.open(brand_icon_path) as source_logo:
+                    logo = source_logo.convert("RGBA").resize((48, 48), Image.Resampling.LANCZOS)
+                self.brand_logo_image = ImageTk.PhotoImage(logo)
+                tk.Label(brand, image=self.brand_logo_image, bg=SIDEBAR, bd=0).pack(
+                    side="left", padx=(0, 11)
+                )
+            except (OSError, ValueError, tk.TclError):
+                self.brand_logo_image = None
+        if self.brand_logo_image is None:
+            brand_icon = tk.Canvas(brand, width=48, height=48, bg=SIDEBAR, highlightthickness=0)
+            brand_icon.pack(side="left", padx=(0, 11))
+            brand_icon.create_oval(3, 3, 45, 45, fill="#103E59", outline=ACCENT, width=2)
+            brand_icon.create_oval(10, 10, 38, 38, outline=BLUE, width=1)
+            brand_icon.create_text(24, 24, text="J", fill=TEXT, font=("Segoe UI", 18, "bold"))
         brand_text = tk.Frame(brand, bg=SIDEBAR)
         brand_text.pack(side="left", fill="y", expand=True)
         tk.Label(brand_text, text="J.A.R.V.I.S.", bg=SIDEBAR, fg=TEXT,
@@ -379,6 +558,10 @@ class JarvisApp:
         self._sidebar_button(sidebar, "▣   Command Centre", lambda: self.input.focus_set(), primary=True)
         self._sidebar_button(sidebar, "✦   Explore Workspace", self.open_workspace)
         self._sidebar_button(sidebar, "＋   New conversation", self.clear_chat)
+        self._sidebar_button(sidebar, "◷   Conversation history", self.open_conversation_history)
+        self._sidebar_button(sidebar, "▤   Quick Notes", self.open_notes_manager)
+        self._sidebar_button(sidebar, "◴   Reminders", self.open_reminders_manager)
+        self._sidebar_button(sidebar, "⌘   Command palette  Ctrl+K", self.open_command_palette)
         self._sidebar_button(sidebar, "⇧   Export conversation", self.export_chat)
 
         self._section_label(sidebar, "QUICK LAUNCH", top=24)
@@ -431,7 +614,7 @@ class JarvisApp:
         tk.Label(title_stack, text="Command Centre", bg=BG, fg=TEXT,
                  font=("Segoe UI", 22, "bold")).pack(anchor="w", pady=(1, 0))
         tk.Label(title_stack, text="Your local assistant, tools and ideas — all in one place.",
-                 bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(1, 0))
+                 bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=260, justify="left").pack(anchor="w", pady=(1, 0))
 
         header_actions = tk.Frame(header, bg=BG)
         header_actions.grid(row=0, column=1, sticky="e", padx=(10, 0))
@@ -449,19 +632,43 @@ class JarvisApp:
             highlightthickness=0, cursor="hand2",
         )
         self.voice_toggle.pack(side="left", padx=(0, 7))
-        self._pill_button(header_actions, "✦  Workspace", self.open_workspace, fill=ACCENT_DARK, ink=ACCENT)
+        self.focus_button = tk.Button(
+            header_actions, text="Focus mode", command=self.toggle_focus_mode,
+            bg=PANEL, fg=TEXT, activebackground=PANEL_LIGHT, activeforeground=ACCENT,
+            relief="flat", bd=0, font=("Segoe UI", 8, "bold"), padx=10, pady=8,
+            cursor="hand2", highlightthickness=0,
+        )
+        self.focus_button.pack(side="left", padx=(0, 7))
+        self.header_workspace_button = self._pill_button(
+            header_actions, "✦  Workspace", self.open_workspace,
+            fill=ACCENT_DARK, ink=ACCENT,
+        )
 
         # Wide hero strip, like a modern AI command dashboard.
         hero = tk.Frame(main, bg="#0C2947", highlightbackground="#1A5274", highlightthickness=1)
+        self.hero_panel = hero
         hero.grid(row=1, column=0, sticky="ew", padx=26, pady=(0, 14))
         hero.grid_columnconfigure(0, weight=1)
-        hero_copy = tk.Frame(hero, bg="#0C2947")
-        hero_copy.grid(row=0, column=0, sticky="w", padx=20, pady=15)
+        hero_content = tk.Frame(hero, bg="#0C2947")
+        hero_content.grid(row=0, column=0, sticky="w", padx=20, pady=12)
+        self.hero_logo_image = None
+        if Image is not None and ImageTk is not None:
+            try:
+                with Image.open(brand_icon_path) as source_logo:
+                    hero_logo = source_logo.convert("RGBA").resize((76, 76), Image.Resampling.LANCZOS)
+                self.hero_logo_image = ImageTk.PhotoImage(hero_logo)
+                tk.Label(hero_content, image=self.hero_logo_image, bg="#0C2947", bd=0).pack(
+                    side="left", padx=(0, 18)
+                )
+            except (OSError, ValueError, tk.TclError):
+                self.hero_logo_image = None
+        hero_copy = tk.Frame(hero_content, bg="#0C2947")
+        hero_copy.pack(side="left", fill="y", expand=True)
         tk.Label(hero_copy, text="YOUR PERSONAL AI IS READY", bg="#0C2947", fg=ACCENT,
                  font=("Segoe UI", 8, "bold")).pack(anchor="w")
         tk.Label(hero_copy, text="Think. Create. Get things done.", bg="#0C2947", fg=TEXT,
                  font=("Segoe UI", 16, "bold")).pack(anchor="w", pady=(3, 2))
-        tk.Label(hero_copy, text="Powered locally by Ollama · Private by design · 25 built-in tools",
+        tk.Label(hero_copy, text="Powered locally by Ollama · Private by design · 30 built-in tools",
                  bg="#0C2947", fg="#A9C7DC", font=("Segoe UI", 9)).pack(anchor="w")
         hero_action = tk.Frame(hero, bg="#0C2947")
         hero_action.grid(row=0, column=1, sticky="e", padx=20)
@@ -469,12 +676,14 @@ class JarvisApp:
 
         # Conversation card and right-hand quick panel.
         body = tk.Frame(main, bg=BG)
+        self.body = body
         body.grid(row=2, column=0, sticky="nsew", padx=26, pady=(0, 12))
         body.grid_rowconfigure(0, weight=1)
         body.grid_columnconfigure(0, weight=1)
         body.grid_columnconfigure(1, minsize=218)
 
         chat_card = tk.Frame(body, bg="#0A1D32", highlightbackground="#1B3D59", highlightthickness=1)
+        self.chat_card = chat_card
         chat_card.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
         chat_card.grid_rowconfigure(2, weight=1)
         chat_card.grid_columnconfigure(0, weight=1)
@@ -482,8 +691,45 @@ class JarvisApp:
         chat_top.grid(row=0, column=0, sticky="ew", padx=17, pady=(12, 9))
         tk.Label(chat_top, text="Conversation", bg="#0A1D32", fg=TEXT,
                  font=("Segoe UI", 11, "bold")).pack(side="left")
-        tk.Label(chat_top, text="LIVE SESSION", bg="#103D4A", fg=ACCENT,
-                 font=("Segoe UI", 7, "bold"), padx=8, pady=4).pack(side="right")
+        chat_tools = tk.Frame(chat_top, bg="#0A1D32")
+        chat_tools.pack(side="right")
+        self.message_count_label = tk.Label(chat_tools, text="0 messages", bg="#0A1D32", fg=MUTED,
+                                             font=("Segoe UI", 7, "bold"))
+        self.message_count_label.pack(side="left", padx=(0, 9))
+        tk.Button(chat_tools, text="Export", command=self.export_chat, bg="#143451", fg=TEXT,
+                  activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
+                  font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left", padx=(0, 5))
+        self.compact_chat_buttons = []
+        for label, command in (
+            ("Diagnostics", self.open_diagnostics),
+            ("Retry", self.retry_last_request),
+            ("History", self.open_conversation_history),
+        ):
+            button = tk.Button(
+                chat_tools, text=label, command=command, bg="#143451", fg=TEXT,
+                activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
+                font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2",
+            )
+            button.pack(side="left", padx=(0, 5))
+            self.compact_chat_buttons.append(button)
+        self.chat_tools_menu = tk.Menu(
+            chat_tools, tearoff=False, bg=PANEL, fg=TEXT,
+            activebackground=ACCENT_DARK, activeforeground=ACCENT,
+            borderwidth=0, relief="flat",
+        )
+        self.chat_tools_menu.add_command(label="Diagnostics", command=self.open_diagnostics)
+        self.chat_tools_menu.add_command(label="Retry last request", command=self.retry_last_request)
+        self.chat_tools_menu.add_command(label="Conversation history", command=self.open_conversation_history)
+        self.chat_tools_more_button = tk.Menubutton(
+            chat_tools, text="More  ▾", menu=self.chat_tools_menu,
+            bg="#143451", fg=TEXT, activebackground=BLUE_DARK,
+            activeforeground=ACCENT, relief="flat", bd=0,
+            font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2",
+        )
+        self.chat_tools_more_button.pack_forget()
+        tk.Button(chat_tools, text="New chat", command=self.clear_chat, bg=ACCENT_DARK, fg=ACCENT,
+                  activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
+                  font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left")
         tk.Frame(chat_card, bg="#183A54", height=1).grid(row=1, column=0, sticky="ew", padx=16)
 
         chat_shell = tk.Frame(chat_card, bg=BG)
@@ -507,6 +753,7 @@ class JarvisApp:
 
         # Right-side command cards and a concise local-system summary.
         rail = tk.Frame(body, bg=BG, width=218)
+        self.quick_rail = rail
         rail.grid(row=0, column=1, sticky="nsew")
         rail.grid_propagate(False)
         tk.Label(rail, text="QUICK LAUNCH", bg=BG, fg=MUTED,
@@ -517,28 +764,60 @@ class JarvisApp:
             ("▤", "My notes", "Open my notes", "#173A57", "#87C7F6"),
             ("◷", "One-minute timer", "Set a timer for 1 minute", "#153D50", "#64E6D9"),
         ]
-        for icon, label, command, tile_bg, icon_fg in quick_tiles:
-            tile = tk.Frame(rail, bg="#0D233A", highlightbackground="#1A3F5B", highlightthickness=1)
-            tile.pack(fill="x", pady=3)
+        quick_grid = tk.Frame(rail, bg=BG)
+        quick_grid.pack(fill="x")
+        quick_grid.grid_columnconfigure(0, weight=1, uniform="quick-tools")
+        quick_grid.grid_columnconfigure(1, weight=1, uniform="quick-tools")
+        for index, (icon, label, command, tile_bg, icon_fg) in enumerate(quick_tiles):
+            row_index, column_index = divmod(index, 2)
+            tile = tk.Frame(quick_grid, bg="#0D233A", highlightbackground="#1A3F5B", highlightthickness=1)
+            tile.grid(row=row_index, column=column_index, sticky="ew",
+                      padx=(0, 4) if column_index == 0 else (4, 0), pady=3)
             row = tk.Frame(tile, bg="#0D233A")
-            row.pack(fill="x", padx=9, pady=6)
+            row.pack(fill="x", padx=5, pady=5)
             icon_badge = tk.Label(row, text=icon, bg=tile_bg, fg=icon_fg,
-                                  font=("Segoe UI", 12, "bold"), width=2, pady=3)
-            icon_badge.pack(side="left", padx=(0, 8))
+                                  font=("Segoe UI", 10, "bold"), width=2, pady=2)
+            icon_badge.pack(side="left", padx=(0, 4))
             tk.Button(row, text=label, command=lambda value=command: self.use_quick_action(value),
                       bg="#0D233A", fg=TEXT, activebackground="#153A56", activeforeground=ACCENT,
                       relief="flat", bd=0, highlightthickness=0,
-                      font=("Segoe UI", 9, "bold"), anchor="w", cursor="hand2").pack(side="left", fill="x", expand=True)
+                      font=("Segoe UI", 8, "bold"), anchor="w", wraplength=76,
+                      cursor="hand2").pack(side="left", fill="x", expand=True)
 
         tk.Label(rail, text="SYSTEM SNAPSHOT", bg=BG, fg=MUTED,
                  font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(13, 6))
         snapshot = tk.Frame(rail, bg="#0D233A", highlightbackground="#1A3F5B", highlightthickness=1)
         snapshot.pack(fill="x")
-        self._snapshot_line(snapshot, "AI MODEL", assistant.get_model_name(), ACCENT)
-        self._snapshot_line(snapshot, "CONTEXT", f"{assistant.get_num_ctx():,} tokens", TEXT)
-        self._snapshot_line(snapshot, "PROCESSING", "On this device", "#8BC8F3")
-        tk.Label(rail, text="Tip: press Ctrl + K to open the Workspace.", bg=BG, fg=MUTED,
-                 font=("Segoe UI", 8), wraplength=205, justify="left").pack(anchor="w", pady=(8, 0))
+        tk.Label(snapshot, text="LIVE SYSTEM TELEMETRY", bg="#0D233A", fg=ACCENT,
+                 font=("Segoe UI", 7, "bold")).pack(anchor="w", padx=10, pady=(9, 3))
+        self.snapshot_cpu_value = self._snapshot_line(snapshot, "CPU USAGE", "Reading…", TEXT)
+        self.snapshot_memory_value = self._snapshot_line(snapshot, "MEMORY", "Reading…", TEXT)
+        self.snapshot_disk_value = self._snapshot_line(snapshot, "SYSTEM DRIVE", "Reading…", TEXT)
+        self.snapshot_timers_value = self._snapshot_line(
+            snapshot, "ACTIVE TIMERS", f"{assistant.get_active_timer_count()} scheduled", TEXT,
+        )
+        tk.Frame(snapshot, bg="#1A3A55", height=1).pack(fill="x", padx=9, pady=5)
+        self.snapshot_model_value = self._snapshot_line(snapshot, "SELECTED MODEL", assistant.get_model_name(), ACCENT)
+        self.snapshot_context_value = self._snapshot_line(snapshot, "CONTEXT WINDOW", f"{assistant.get_num_ctx():,} tokens", TEXT)
+        self.snapshot_ollama_value = self._snapshot_line(snapshot, "OLLAMA CONNECTION", "Checking…", MUTED)
+        self.snapshot_updated_value = self._snapshot_line(snapshot, "LAST UPDATED", "Waiting for first reading", MUTED)
+        self.snapshot_voice_value = self._snapshot_line(
+            snapshot, "VOICE SETTING", "Enabled" if self.voice_var.get() else "Disabled",
+            SUCCESS if self.voice_var.get() else MUTED,
+        )
+        self.telemetry_refresh_button = tk.Button(
+            snapshot, text="↻  Refresh readings",
+            command=lambda: self._refresh_system_telemetry(schedule_next=False),
+            bg=PANEL_LIGHT, fg=TEXT, activebackground=BORDER, activeforeground=ACCENT,
+            relief="flat", bd=0, font=("Segoe UI", 8, "bold"), cursor="hand2",
+            padx=9, pady=6,
+        )
+        self.telemetry_refresh_button.pack(fill="x", padx=9, pady=(6, 9))
+        tk.Label(
+            rail,
+            text="Live figures come from Windows; unavailable values are never estimated. Press Ctrl + K for the command palette.",
+            bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=205, justify="left",
+        ).pack(anchor="w", pady=(8, 0))
 
         # Floating-style composer dock.
         composer_outer = tk.Frame(main, bg=BG)
@@ -574,7 +853,65 @@ class JarvisApp:
         self.root.bind("<Control-l>", lambda _event: self.clear_chat())
         self.root.bind("<Control-n>", lambda _event: self.clear_chat())
         self.root.bind("<Control-s>", lambda _event: self.export_chat())
-        self.root.bind("<Control-k>", lambda _event: self.open_workspace(focus_search=True))
+        self.root.bind("<Control-k>", lambda _event: self.open_command_palette())
+        self.root.bind("<Control-h>", lambda _event: self.open_conversation_history())
+        self.root.bind("<Control-Shift-f>", lambda _event: self.toggle_focus_mode())
+        self.root.bind("<Configure>", self._adapt_layout, add="+")
+        self.root.after_idle(self._adapt_layout)
+
+    def _adapt_layout(self, event: tk.Event | None = None) -> None:
+        """Adapt the dashboard rail to the current width and focus preference."""
+        if event is not None and event.widget is not self.root:
+            return
+        try:
+            window_width = self.root.winfo_width()
+            compact = window_width < 1240
+            collapse = self.focus_mode or compact
+
+            # Keep the chat toolbar usable on compact windows: move secondary
+            # actions into a More menu rather than letting controls clip.
+            if compact:
+                for button in self.compact_chat_buttons:
+                    button.pack_forget()
+                self.chat_tools_more_button.pack(side="left", padx=(0, 5))
+                self.header_workspace_button.pack_forget()
+            else:
+                self.chat_tools_more_button.pack_forget()
+                for button in self.compact_chat_buttons:
+                    if not button.winfo_manager():
+                        button.pack(side="left", padx=(0, 5))
+                if not self.header_workspace_button.winfo_manager():
+                    self.header_workspace_button.pack(side="left")
+
+            if self.focus_mode:
+                self.hero_panel.grid_remove()
+            else:
+                self.hero_panel.grid()
+            if collapse == self._quick_rail_collapsed:
+                return
+            self._quick_rail_collapsed = collapse
+            if collapse:
+                self.quick_rail.grid_remove()
+                self.body.grid_columnconfigure(1, minsize=0, weight=0)
+                self.chat_card.grid_configure(columnspan=2, padx=(0, 0))
+            else:
+                self.quick_rail.grid()
+                self.body.grid_columnconfigure(1, minsize=218, weight=0)
+                self.chat_card.grid_configure(columnspan=1, padx=(0, 12))
+        except tk.TclError:
+            return
+
+    def toggle_focus_mode(self) -> None:
+        """Give the conversation more room by hiding dashboard distractions."""
+        self.focus_mode = not self.focus_mode
+        try:
+            self.focus_button.configure(
+                text="Exit focus" if self.focus_mode else "Focus mode",
+                fg=ACCENT if self.focus_mode else TEXT,
+            )
+            self._adapt_layout()
+        except tk.TclError:
+            self.focus_mode = False
 
     def open_spotify_controls(self) -> None:
         """Open a compact Spotify remote using the app's current theme."""
@@ -775,19 +1112,25 @@ class JarvisApp:
                            padx=3, pady=7, cursor="hand2")
         button.pack(side="left", fill="x", expand=True)
 
-    def _pill_button(self, parent: tk.Widget, text: str, command, fill: str = ACCENT, ink: str = "#06202C") -> None:
-        tk.Button(parent, text=text, command=command, bg=fill, fg=ink,
-                  activebackground="#72EFE3", activeforeground="#06202C",
-                  font=("Segoe UI", 9, "bold"), relief="flat", bd=0, highlightthickness=0,
-                  padx=13, pady=8, cursor="hand2").pack(side="left")
+    def _pill_button(self, parent: tk.Widget, text: str, command, fill: str = ACCENT, ink: str = "#06202C") -> tk.Button:
+        button = tk.Button(
+            parent, text=text, command=command, bg=fill, fg=ink,
+            activebackground="#72EFE3", activeforeground="#06202C",
+            font=("Segoe UI", 9, "bold"), relief="flat", bd=0,
+            highlightthickness=0, padx=13, pady=8, cursor="hand2",
+        )
+        button.pack(side="left")
+        return button
 
     @staticmethod
-    def _snapshot_line(parent: tk.Widget, label: str, value: str, value_color: str) -> None:
+    def _snapshot_line(parent: tk.Widget, label: str, value: str, value_color: str) -> tk.Label:
         row = tk.Frame(parent, bg="#0D233A")
-        row.pack(fill="x", padx=11, pady=6)
+        row.pack(fill="x", padx=10, pady=3)
         tk.Label(row, text=label, bg="#0D233A", fg="#6F93AC", font=("Segoe UI", 7, "bold")).pack(anchor="w")
-        tk.Label(row, text=value, bg="#0D233A", fg=value_color,
-                 font=("Segoe UI", 9, "bold"), wraplength=185, justify="left").pack(anchor="w", pady=(2, 0))
+        value_label = tk.Label(row, text=value, bg="#0D233A", fg=value_color,
+                               font=("Segoe UI", 8, "bold"), wraplength=185, justify="left")
+        value_label.pack(anchor="w", pady=(1, 0))
+        return value_label
 
     def _sidebar_button(self, parent: tk.Widget, text: str, command, primary: bool = False, compact: bool = False) -> None:
         button = tk.Button(
@@ -823,6 +1166,54 @@ class JarvisApp:
             self.input.configure(height=max(2, min(6, lines)))
         except (tk.TclError, ValueError):
             pass
+        self._schedule_composer_draft_save()
+
+    def _composer_draft_path(self) -> Path:
+        return assistant.user_data_dir() / "chat_draft.json"
+
+    def _restore_composer_draft(self) -> None:
+        """Restore text that was being composed but never sent."""
+        draft = _load_composer_draft(self._composer_draft_path(), max_length=assistant.MAX_INPUT_LENGTH)
+        if not draft:
+            return
+        try:
+            self.input.delete("1.0", "end")
+            self.input.insert("1.0", draft)
+            self.input.configure(fg=TEXT, height=max(2, min(6, draft.count("\n") + 1)))
+            self.status_label.configure(text="Recovered your unsent draft · review it before sending", fg=ACCENT)
+        except tk.TclError as error:
+            assistant.log_error("The saved chat draft could not be placed in the composer.", error)
+
+    def _schedule_composer_draft_save(self) -> None:
+        """Debounce local draft writes while the user types."""
+        if self.closing:
+            return
+        try:
+            if self._draft_save_job is not None:
+                self.root.after_cancel(self._draft_save_job)
+            self._draft_save_job = self.root.after(650, self._save_composer_draft)
+        except tk.TclError:
+            self._draft_save_job = None
+
+    def _save_composer_draft(self) -> None:
+        self._draft_save_job = None
+        if self.closing or not hasattr(self, "input"):
+            return
+        try:
+            draft = self.input.get("1.0", "end-1c")
+            if draft == "Ask J.A.R.V.I.S. anything…":
+                draft = ""
+            saved = _store_composer_draft(
+                self._composer_draft_path(), draft, max_length=assistant.MAX_INPUT_LENGTH,
+            )
+            if saved and not self.busy and hasattr(self, "status_label"):
+                self.status_label.configure(
+                    text="Draft saved locally · not sent" if draft.strip()
+                    else "ENTER TO SEND   ·   SHIFT + ENTER FOR A NEW LINE",
+                    fg=ACCENT if draft.strip() else MUTED,
+                )
+        except tk.TclError as error:
+            assistant.log_error("The current chat draft could not be read for saving.", error)
 
     def _on_enter(self, event: tk.Event):
         if event.state & 0x0001:  # Shift+Enter inserts a newline.
@@ -880,6 +1271,13 @@ class JarvisApp:
 
     def add_message(self, role: str, message: str) -> None:
         self.transcript.append((role, str(message)))
+        if role == "user":
+            self.last_user_message = str(message)
+        if hasattr(self, "message_count_label"):
+            try:
+                self.message_count_label.configure(text=f"{len(self.transcript)} messages")
+            except tk.TclError:
+                pass
         if len(self.transcript) > MAX_TRANSCRIPT_MESSAGES:
             del self.transcript[: len(self.transcript) - MAX_TRANSCRIPT_MESSAGES]
         is_user = role == "user"
@@ -939,6 +1337,7 @@ class JarvisApp:
                 self.root.after_idle(self._scroll_to_bottom)
             except tk.TclError:
                 self.closing = True
+        self._save_conversation()
 
     def queue_assistant_message(self, message: str) -> None:
         if not self.closing:
@@ -959,6 +1358,31 @@ class JarvisApp:
                     self.busy = False
                     self.send_button.configure(state="normal", text="Send  ➤")
                     self.status_label.configure(text="Enter to send  •  Shift + Enter for a new line", fg=MUTED)
+                elif kind == "system_telemetry":
+                    self._telemetry_refreshing = False
+                    try:
+                        self.telemetry_refresh_button.configure(state="normal", text="↻  Refresh readings")
+                    except tk.TclError:
+                        pass
+                    values = payload if isinstance(payload, dict) else {}
+                    self.system_telemetry = {
+                        "cpu": str(values.get("cpu", "Unavailable")),
+                        "memory": str(values.get("memory", "Unavailable")),
+                        "disk": str(values.get("disk", "Unavailable")),
+                    }
+                    self.snapshot_cpu_value.configure(text=self.system_telemetry["cpu"])
+                    self.snapshot_memory_value.configure(text=self.system_telemetry["memory"])
+                    self.snapshot_disk_value.configure(text=self.system_telemetry["disk"])
+                    self.system_telemetry_updated_at = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+                    self.snapshot_updated_value.configure(
+                        text=self.system_telemetry_updated_at.split(" ")[1],
+                    )
+                    self.snapshot_timers_value.configure(
+                        text=f"{assistant.get_active_timer_count()} scheduled",
+                    )
+                elif kind == "connection_retry":
+                    self.connection_label.configure(text=f"Retrying Ollama connection ({payload}/3)…", fg=MUTED)
+                    self.snapshot_ollama_value.configure(text=f"Retrying ({payload}/3)…", fg=MUTED)
                 elif kind == "status":
                     ok, status_text = payload
                     palette = THEMES[self.theme_name]
@@ -966,6 +1390,10 @@ class JarvisApp:
                         text=status_text,
                         fg=palette["SUCCESS"] if ok else palette["ERROR"],
                         bg=palette["STATUS_GOOD_BG"] if ok else palette["STATUS_BAD_BG"],
+                    )
+                    self.snapshot_ollama_value.configure(
+                        text="Connected · model ready" if ok else ("Model needs attention" if "Ollama online" in status_text else "Offline · see diagnostics"),
+                        fg=palette["SUCCESS"] if ok else palette["ERROR"],
                     )
                 elif kind == "model_list":
                     combo, hint, models, error_text = payload
@@ -1047,8 +1475,18 @@ class JarvisApp:
             messagebox.showwarning("Message too long", f"Please keep messages under {assistant.MAX_INPUT_LENGTH} characters.")
             return
 
+        self.last_user_message = user_text
         self.input.delete("1.0", "end")
         self.input.configure(fg=TEXT, height=3)
+        if self._draft_save_job is not None:
+            try:
+                self.root.after_cancel(self._draft_save_job)
+            except tk.TclError:
+                pass
+            self._draft_save_job = None
+        _store_composer_draft(
+            self._composer_draft_path(), "", max_length=assistant.MAX_INPUT_LENGTH,
+        )
         self.add_message("user", user_text)
         if user_text.lower() in {"exit", "quit", "shutdown", "goodbye"}:
             self.add_message("assistant", "Shutting down. Goodbye.")
@@ -1079,6 +1517,87 @@ class JarvisApp:
         finally:
             self.events.put(("done", None))
 
+    def _diagnostics_text(self) -> str:
+        settings = assistant.load_settings()
+        log_path = assistant.user_data_dir() / "jarvis.log"
+        return "\n".join((
+            f"J.A.R.V.I.S. version: {assistant.APP_VERSION}",
+            f"Operating system: {platform.platform()}",
+            f"Python: {sys.version.split()[0]}",
+            f"Selected Ollama model: {assistant.get_model_name()}",
+            f"Context window: {assistant.get_num_ctx():,}",
+            f"Theme: {self.theme_name}",
+            f"Timer alarm enabled: {bool(settings.get('timer_sound_enabled', True))}",
+            f"Timer alarm selection: {settings.get('timer_sound_id', 'classic')}",
+            f"Connection status: {self.connection_label.cget('text')}",
+            f"CPU usage: {getattr(self, 'system_telemetry', {}).get('cpu', 'Unavailable')}",
+            f"Memory usage: {getattr(self, 'system_telemetry', {}).get('memory', 'Unavailable')}",
+            f"System drive: {getattr(self, 'system_telemetry', {}).get('disk', 'Unavailable')}",
+            f"Active timers: {assistant.get_active_timer_count()}",
+            f"Voice output setting: {'Enabled' if assistant.voice_enabled else 'Disabled'}",
+            f"Telemetry last updated: {getattr(self, 'system_telemetry_updated_at', 'Not yet updated')}",
+            f"Log file: {log_path}",
+        ))
+
+    def open_diagnostics(self) -> None:
+        dialog = tk.Toplevel(self.root)
+        dialog.title("J.A.R.V.I.S. diagnostics")
+        dialog.configure(bg=BG)
+        dialog.geometry("680x500")
+        dialog.minsize(540, 380)
+        dialog.transient(self.root)
+        tk.Label(dialog, text="System diagnostics", bg=BG, fg=TEXT,
+                 font=("Segoe UI", 16, "bold")).pack(anchor="w", padx=18, pady=(18, 4))
+        tk.Label(dialog, text="Useful system details for troubleshooting. This summary does not include chat messages.",
+                 bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=620, justify="left").pack(anchor="w", padx=18, pady=(0, 12))
+        details = tk.Text(dialog, bg=PANEL, fg=TEXT, insertbackground=TEXT, relief="flat",
+                          wrap="word", font=("Consolas", 9), padx=12, pady=12, height=15)
+        details.pack(fill="both", expand=True, padx=18, pady=(0, 12))
+        details.insert("1.0", self._diagnostics_text())
+        details.configure(state="disabled")
+        actions = tk.Frame(dialog, bg=BG)
+        actions.pack(fill="x", padx=18, pady=(0, 18))
+
+        def copy_summary() -> None:
+            try:
+                self.root.clipboard_clear()
+                self.root.clipboard_append(self._diagnostics_text())
+                self.status_label.configure(text="Diagnostics summary copied. It contains system details, not chat messages.", fg=SUCCESS)
+            except tk.TclError as error:
+                assistant.log_error("Could not copy the diagnostics summary.", error)
+                messagebox.showerror("Copy failed", "Could not access the clipboard.", parent=dialog)
+
+        def open_log() -> None:
+            log_path = assistant.user_data_dir() / "jarvis.log"
+            try:
+                if not log_path.exists():
+                    log_path.write_text("J.A.R.V.I.S. log created for diagnostics.\\n", encoding="utf-8")
+                os.startfile(str(log_path))
+            except (OSError, AttributeError) as error:
+                assistant.log_error("Could not open the J.A.R.V.I.S. log file.", error)
+                messagebox.showerror("Could not open log", f"Open this file manually:\\n{log_path}", parent=dialog)
+
+        tk.Button(actions, text="Copy diagnostics", command=copy_summary, bg=ACCENT, fg="#07151B",
+                  relief="flat", padx=12, pady=7).pack(side="left")
+        tk.Button(actions, text="Open log file", command=open_log, bg=PANEL_LIGHT, fg=TEXT,
+                  relief="flat", padx=12, pady=7).pack(side="left", padx=(8, 0))
+        tk.Button(actions, text="Close", command=dialog.destroy, bg=PANEL_LIGHT, fg=TEXT,
+                  relief="flat", padx=12, pady=7).pack(side="right")
+        self._apply_theme_tree(dialog, THEMES[self.theme_name])
+
+    def retry_last_request(self) -> None:
+        """Put the previous user request back into the composer and resubmit it."""
+        if self.busy:
+            self.status_label.configure(text="Wait for the current response before retrying.", fg=MUTED)
+            return
+        if not self.last_user_message:
+            self.status_label.configure(text="There is no previous message to retry yet.", fg=MUTED)
+            return
+        self.input.delete("1.0", "end")
+        self.input.insert("1.0", self.last_user_message)
+        self.input.configure(fg=TEXT, height=3)
+        self.send_message()
+
     def use_quick_action(self, command: str) -> None:
         if self.busy:
             return
@@ -1089,40 +1608,484 @@ class JarvisApp:
 
     def toggle_voice(self) -> None:
         assistant.set_voice_enabled(self.voice_var.get())
+        if hasattr(self, "snapshot_voice_value"):
+            self.snapshot_voice_value.configure(
+                text="Enabled" if self.voice_var.get() else "Disabled",
+                fg=SUCCESS if self.voice_var.get() else MUTED,
+            )
         state = "on" if self.voice_var.get() else "off"
         self.status_label.configure(text=f"Voice responses turned {state}.", fg=ACCENT)
+
+    def _conversation_store_path(self) -> Path:
+        return assistant.user_data_dir() / "conversations.json"
+
+    def _restore_latest_conversation(self) -> None:
+        """Restore the most recently used local chat without blocking startup on failures."""
+        path = self._conversation_store_path()
+        try:
+            if path.stat().st_size > 2 * 1024 * 1024:
+                raise ValueError("Conversation history file is larger than the 2 MB safety limit.")
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            records = payload.get("conversations", []) if isinstance(payload, dict) else []
+            if not isinstance(records, list):
+                raise ValueError("Conversation history has an invalid format.")
+            self.saved_conversations = [
+                item for item in records[-25:]
+                if isinstance(item, dict)
+                and isinstance(item.get("id"), str)
+                and isinstance(item.get("transcript"), list)
+            ]
+            if not self.saved_conversations:
+                return
+            record = self.saved_conversations[-1]
+            self.conversation_id = record["id"]
+            stored_history = record.get("history", [])
+            safe_history = [
+                item for item in stored_history[-200:]
+                if isinstance(item, dict)
+                and item.get("role") in {"user", "assistant", "tool"}
+                and isinstance(item.get("content", ""), str)
+            ] if isinstance(stored_history, list) else []
+            self.history = [{"role": "system", "content": SYSTEM_PROMPT}, *safe_history]
+            transcript = [
+                (item[0], item[1]) for item in record["transcript"][-MAX_TRANSCRIPT_MESSAGES:]
+                if isinstance(item, list) and len(item) == 2
+                and item[0] in {"user", "assistant"} and isinstance(item[1], str)
+            ]
+            self._loading_conversation = True
+            for role, message in transcript:
+                self.add_message(role, message)
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
+            assistant.log_error("Saved conversations could not be restored; starting a fresh chat.", error)
+            self.saved_conversations = []
+        finally:
+            self._loading_conversation = False
+
+    def _save_conversation(self) -> None:
+        """Persist a bounded set of recent chats atomically in the user-data folder."""
+        if self._loading_conversation or not self.transcript:
+            return
+        try:
+            first_user = next((message for role, message in self.transcript if role == "user"), "New conversation")
+            title = " ".join(first_user.split())[:64] or "New conversation"
+            previous = next((item for item in self.saved_conversations if item.get("id") == self.conversation_id), {})
+            record = {
+                "id": self.conversation_id,
+                "pinned": bool(previous.get("pinned", False)),
+                "title": title,
+                "updated_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+                "transcript": [[role, message] for role, message in self.transcript[-MAX_TRANSCRIPT_MESSAGES:]],
+                "history": self.history[-200:],
+            }
+            self.saved_conversations = [item for item in self.saved_conversations if item.get("id") != self.conversation_id]
+            self.saved_conversations.append(record)
+            self.saved_conversations = self.saved_conversations[-25:]
+            # Keep the history file within the same 2 MB limit enforced on load.
+            # Prune oldest sessions first; if one very large session remains,
+            # retain its newest messages and context rather than losing history.
+            encoded = json.dumps({"conversations": self.saved_conversations}, ensure_ascii=False)
+            while len(encoded.encode("utf-8")) > 2 * 1024 * 1024 and len(self.saved_conversations) > 1:
+                self.saved_conversations.pop(0)
+                encoded = json.dumps({"conversations": self.saved_conversations}, ensure_ascii=False)
+            if len(encoded.encode("utf-8")) > 2 * 1024 * 1024:
+                record["transcript"] = [[role, message[-3000:]] for role, message in self.transcript[-80:]]
+                record["history"] = self.history[-60:]
+                encoded = json.dumps({"conversations": self.saved_conversations}, ensure_ascii=False)
+            if len(encoded.encode("utf-8")) > 2 * 1024 * 1024:
+                raise ValueError("The current conversation is too large to save safely.")
+            path = self._conversation_store_path()
+            temporary = path.with_suffix(".json.tmp")
+            temporary.write_text(encoded, encoding="utf-8")
+            temporary.replace(path)
+        except (OSError, TypeError, ValueError) as error:
+            assistant.log_error("Conversation history could not be saved.", error)
+
+    def open_conversation_history(self) -> None:
+        """Search and reopen recent saved conversations."""
+        self._save_conversation()
+        window = tk.Toplevel(self.root)
+        window.title("Conversation history — J.A.R.V.I.S.")
+        window.geometry("600x480")
+        window.minsize(460, 340)
+        window.configure(bg=BG)
+        window.transient(self.root)
+        tk.Label(window, text="RECENT CONVERSATIONS", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=18, pady=(18, 8))
+        search_var = tk.StringVar()
+        search_entry = tk.Entry(window, textvariable=search_var, bg=PANEL_LIGHT, fg=TEXT, insertbackground=TEXT, relief="flat", font=("Segoe UI", 10))
+        search_entry.pack(fill="x", padx=18, pady=(0, 10), ipady=5)
+        search_entry.insert(0, "")
+        listing = tk.Listbox(window, bg=PANEL, fg=TEXT, selectbackground=BLUE_DARK,
+                             selectforeground=TEXT, relief="flat", highlightthickness=1,
+                             highlightbackground=BORDER, font=("Segoe UI", 10), activestyle="none")
+        listing.pack(fill="both", expand=True, padx=18, pady=(0, 12))
+        pinned_records = [item for item in reversed(self.saved_conversations) if item.get("pinned")]
+        recent_records = [item for item in reversed(self.saved_conversations) if not item.get("pinned")]
+        records = pinned_records + recent_records
+        visible_records: list[dict[str, Any]] = []
+
+        def render_history(*_args) -> None:
+            query = search_var.get().strip().casefold()
+            records[:] = (
+                [item for item in reversed(self.saved_conversations) if item.get("pinned")]
+                + [item for item in reversed(self.saved_conversations) if not item.get("pinned")]
+            )
+            visible_records.clear()
+            listing.delete(0, "end")
+            for item in records:
+                title = str(item.get("title", "Conversation"))
+                transcript_items = item.get("transcript", [])
+                preview_parts = [
+                    entry[1] for entry in transcript_items
+                    if isinstance(entry, list) and len(entry) == 2
+                    and entry[0] in {"user", "assistant"} and isinstance(entry[1], str)
+                ] if isinstance(transcript_items, list) else []
+                preview = " ".join(preview_parts)
+                if query and query not in title.casefold() and query not in preview.casefold():
+                    continue
+                visible_records.append(item)
+                stamp = str(item.get("updated_at", "")).replace("T", " ")[:16]
+                marker = "★ " if item.get("pinned") else ""
+                listing.insert("end", f"{marker}{title}   ·   {stamp}")
+            if visible_records:
+                listing.selection_set(0)
+            else:
+                listing.insert("end", "No matching conversations")
+
+        render_history()
+        search_var.trace_add("write", render_history)
+
+        def toggle_pin() -> None:
+            selection = listing.curselection()
+            if not selection or not visible_records:
+                return
+            record = visible_records[selection[0]]
+            record["pinned"] = not bool(record.get("pinned"))
+            try:
+                path = self._conversation_store_path()
+                encoded = json.dumps({"conversations": self.saved_conversations}, ensure_ascii=False)
+                temporary = path.with_suffix(".json.tmp")
+                temporary.write_text(encoded, encoding="utf-8")
+                temporary.replace(path)
+                self.status_label.configure(
+                    text=("Conversation pinned." if record["pinned"] else "Conversation unpinned."),
+                    fg=ACCENT,
+                )
+                render_history()
+            except (OSError, TypeError, ValueError) as error:
+                assistant.log_error("Could not update the pinned conversation.", error)
+                messagebox.showerror("History update failed", str(error), parent=window)
+
+        def restore_selected(_event=None) -> None:
+            selection = listing.curselection()
+            if not selection or not visible_records:
+                return
+            record = visible_records[selection[0]]
+            self.conversation_id = record["id"]
+            self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
+            stored_history = record.get("history", [])
+            if isinstance(stored_history, list):
+                self.history.extend(item for item in stored_history[-200:] if isinstance(item, dict) and item.get("role") in {"user", "assistant", "tool"} and isinstance(item.get("content", ""), str))
+            for child in self.message_frame.winfo_children():
+                child.destroy()
+            self.message_body_labels.clear()
+            self.transcript.clear()
+            self.last_user_message = ""
+            self._loading_conversation = True
+            try:
+                for item in record.get("transcript", [])[-MAX_TRANSCRIPT_MESSAGES:]:
+                    if isinstance(item, list) and len(item) == 2 and item[0] in {"user", "assistant"} and isinstance(item[1], str):
+                        self.add_message(item[0], item[1])
+            finally:
+                self._loading_conversation = False
+            self.status_label.configure(text="Conversation restored.", fg=SUCCESS)
+            window.destroy()
+
+        listing.bind("<Double-Button-1>", restore_selected)
+        actions = tk.Frame(window, bg=BG)
+        actions.pack(fill="x", padx=18, pady=(0, 16))
+        tk.Button(actions, text="Pin / Unpin", command=toggle_pin, bg=PANEL_LIGHT, fg=TEXT,
+                  activebackground=BLUE_DARK, relief="flat", bd=0, padx=12, pady=8,
+                  font=("Segoe UI", 9, "bold"), cursor="hand2").pack(side="left")
+        tk.Button(actions, text="Open conversation", command=restore_selected, bg=ACCENT, fg="#06202C",
+                  activebackground="#73F3E7", relief="flat", bd=0, padx=14, pady=8,
+                  font=("Segoe UI", 9, "bold"), cursor="hand2").pack(side="right")
+        tk.Button(actions, text="Close", command=window.destroy, bg=PANEL_LIGHT, fg=TEXT,
+                  activebackground=BLUE_DARK, relief="flat", bd=0, padx=14, pady=8,
+                  font=("Segoe UI", 9, "bold"), cursor="hand2").pack(side="right", padx=(0, 8))
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+        search_entry.focus_set()
 
     def clear_chat(self) -> None:
         if self.busy:
             self.status_label.configure(text="Wait for the current response before starting a new conversation.", fg=MUTED)
             return
+        self._save_conversation()
         for child in self.message_frame.winfo_children():
             child.destroy()
         self.message_body_labels.clear()
         self.transcript.clear()
+        self.last_user_message = ""
+        if hasattr(self, "message_count_label"):
+            self.message_count_label.configure(text="0 messages")
+        self.conversation_id = uuid.uuid4().hex
         self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
         self.add_message("assistant", "New conversation started. How can I help?")
+
+    def open_command_palette(self) -> None:
+        """Show searchable keyboard-first shortcuts for the main app actions."""
+        window = tk.Toplevel(self.root)
+        window.title("J.A.R.V.I.S. — Command palette")
+        window.geometry("540x470")
+        window.minsize(420, 320)
+        window.configure(bg=BG)
+        window.transient(self.root)
+        window.grab_set()
+        tk.Label(window, text="COMMAND PALETTE", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=18, pady=(18, 8))
+        query = tk.StringVar()
+        entry = tk.Entry(window, textvariable=query, bg=PANEL_LIGHT, fg=TEXT,
+                         insertbackground=TEXT, relief="flat", font=("Segoe UI", 11))
+        entry.pack(fill="x", padx=18, pady=(0, 12), ipady=8)
+        listing = tk.Listbox(window, bg=PANEL, fg=TEXT, selectbackground=BLUE_DARK,
+                             selectforeground=TEXT, relief="flat", highlightthickness=1,
+                             highlightbackground=BORDER, font=("Segoe UI", 10), activestyle="none")
+        listing.pack(fill="both", expand=True, padx=18, pady=(0, 16))
+        commands = [
+            ("New conversation", self.clear_chat),
+            ("Conversation history", self.open_conversation_history),
+            ("Quick Notes", self.open_notes_manager),
+            ("Reminders", self.open_reminders_manager),
+            ("Explore Workspace", lambda: self.open_workspace(focus_search=True)),
+            ("System diagnostics", self.open_diagnostics),
+            ("AI model manager", self.open_model_manager),
+            ("Assistant settings", self.open_settings),
+            ("Export conversation", self.export_chat),
+            ("Toggle Focus mode", self.toggle_focus_mode),
+        ]
+        visible: list[tuple[str, Any]] = []
+
+        def render(*_args) -> None:
+            visible[:] = _filter_command_palette(commands, query.get())
+            listing.delete(0, "end")
+            for label, _action in visible:
+                listing.insert("end", label)
+            if visible:
+                listing.selection_set(0)
+
+        def run_selected(_event=None) -> None:
+            selection = listing.curselection()
+            if not selection or not visible:
+                return
+            action = visible[selection[0]][1]
+            window.destroy()
+            action()
+
+        query.trace_add("write", render)
+        window.bind("<Escape>", lambda _event: window.destroy())
+        listing.bind("<Double-Button-1>", run_selected)
+        listing.bind("<Return>", run_selected)
+        entry.bind("<Return>", lambda _event: (run_selected() or "break"))
+        entry.bind("<Down>", lambda _event: (listing.focus_set(), listing.selection_set(0), "break"))
+        render()
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+        entry.focus_set()
+
+    def open_notes_manager(self) -> None:
+        """Manage persistent local text notes using the existing snippet store."""
+        manager = workspace.SnippetManager()
+        window = tk.Toplevel(self.root)
+        window.title("J.A.R.V.I.S. — Quick Notes")
+        window.geometry("760x540")
+        window.minsize(560, 400)
+        window.configure(bg=BG)
+        window.transient(self.root)
+        tk.Label(window, text="QUICK NOTES  ·  STORED LOCALLY", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=18, pady=(16, 8))
+        search_var = tk.StringVar()
+        search_entry = tk.Entry(window, textvariable=search_var, bg=PANEL_LIGHT, fg=TEXT,
+                                insertbackground=TEXT, relief="flat", font=("Segoe UI", 9))
+        search_entry.pack(fill="x", padx=18, pady=(0, 10), ipady=5)
+        search_entry.insert(0, "")
+        body = tk.Frame(window, bg=BG)
+        body.pack(fill="both", expand=True, padx=18, pady=(0, 12))
+        body.grid_columnconfigure(1, weight=1)
+        body.grid_rowconfigure(0, weight=1)
+        listing = tk.Listbox(body, width=24, bg=PANEL, fg=TEXT, selectbackground=BLUE_DARK,
+                             relief="flat", highlightthickness=1, highlightbackground=BORDER)
+        listing.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
+        editor = tk.Text(body, bg=PANEL_LIGHT, fg=TEXT, insertbackground=TEXT,
+                         wrap="word", relief="flat", font=("Segoe UI", 10), padx=10, pady=10)
+        editor.grid(row=0, column=1, sticky="nsew")
+        name_var = tk.StringVar()
+        tk.Label(window, text="NOTE TITLE", bg=BG, fg=MUTED, font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=18, pady=(0, 4))
+        name_entry = tk.Entry(window, textvariable=name_var, bg=PANEL_LIGHT, fg=TEXT,
+                              insertbackground=TEXT, relief="flat", font=("Segoe UI", 10))
+        name_entry.pack(fill="x", padx=18, pady=(0, 10), ipady=5)
+        records: list[dict[str, Any]] = []
+
+        def load_selected(_event=None) -> None:
+            selection = listing.curselection()
+            if not selection or selection[0] >= len(records):
+                return
+            item = records[selection[0]]
+            name_var.set(str(item.get("name", "")))
+            editor.delete("1.0", "end")
+            editor.insert("1.0", str(item.get("content", "")))
+
+        def refresh(select_name: str | None = None) -> None:
+            needle = search_var.get().strip().casefold()
+            all_records = sorted(manager.list(), key=lambda item: str(item.get("name", "")).casefold())
+            records[:] = [item for item in all_records if not needle or needle in str(item.get("name", "")).casefold() or needle in str(item.get("content", "")).casefold()]
+            listing.delete(0, "end")
+            for item in records:
+                listing.insert("end", str(item.get("name", "Untitled")))
+            if select_name:
+                for index, item in enumerate(records):
+                    if item.get("name") == select_name.casefold():
+                        listing.selection_set(index)
+                        load_selected()
+                        break
+
+        def save_note() -> None:
+            try:
+                saved = manager.save(name_var.get(), editor.get("1.0", "end-1c"))
+                refresh(saved.get("name"))
+                status.configure(text="Note saved locally.", fg=SUCCESS)
+            except (OSError, ValueError) as error:
+                messagebox.showerror("Could not save note", str(error), parent=window)
+
+        def delete_note() -> None:
+            name = name_var.get().strip()
+            if name and manager.delete(name):
+                name_var.set("")
+                editor.delete("1.0", "end")
+                refresh()
+                status.configure(text="Note deleted.", fg=ACCENT)
+
+        listing.bind("<<ListboxSelect>>", load_selected)
+        search_var.trace_add("write", lambda *_args: refresh())
+        actions = tk.Frame(window, bg=BG)
+        actions.pack(fill="x", padx=18, pady=(0, 6))
+        tk.Button(actions, text="New note", command=lambda: (name_var.set(""), editor.delete("1.0", "end"), name_entry.focus_set()),
+                  bg=PANEL_LIGHT, fg=TEXT, relief="flat", bd=0, padx=12, pady=8).pack(side="left")
+        tk.Button(actions, text="Delete", command=delete_note, bg=PANEL_LIGHT, fg=TEXT,
+                  relief="flat", bd=0, padx=12, pady=8).pack(side="left", padx=6)
+        tk.Button(actions, text="Save note", command=save_note, bg=ACCENT, fg="#06202C",
+                  relief="flat", bd=0, padx=14, pady=8).pack(side="right")
+        status = tk.Label(window, text="Notes stay on this PC and survive app updates.",
+                          bg=BG, fg=MUTED, font=("Segoe UI", 8))
+        status.pack(anchor="w", padx=18, pady=(0, 14))
+        refresh()
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+
+    def open_reminders_manager(self) -> None:
+        """Create, review and dismiss local reminders from a dedicated screen."""
+        manager = workspace.ReminderManager()
+        window = tk.Toplevel(self.root)
+        window.title("J.A.R.V.I.S. — Reminders")
+        window.geometry("650x480")
+        window.minsize(480, 360)
+        window.configure(bg=BG)
+        window.transient(self.root)
+        tk.Label(window, text="REMINDERS  ·  LOCAL TO THIS PC", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=18, pady=(16, 8))
+        title_var = tk.StringVar()
+        tk.Label(window, text="REMINDER", bg=BG, fg=MUTED, font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=18, pady=(0, 4))
+        due_var = tk.StringVar(value=(datetime.datetime.now().astimezone() + datetime.timedelta(hours=1)).strftime("%Y-%m-%d %H:%M"))
+        tk.Entry(window, textvariable=title_var, bg=PANEL_LIGHT, fg=TEXT,
+                 insertbackground=TEXT, relief="flat", font=("Segoe UI", 10)).pack(fill="x", padx=18, pady=(0, 8), ipady=6)
+        tk.Label(window, text="DUE DATE / TIME (LOCAL)", bg=BG, fg=MUTED, font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=18, pady=(0, 4))
+        tk.Entry(window, textvariable=due_var, bg=PANEL_LIGHT, fg=TEXT,
+                 insertbackground=TEXT, relief="flat", font=("Segoe UI", 10)).pack(fill="x", padx=18, pady=(0, 8), ipady=6)
+        tk.Label(window, text="Due date/time (local): YYYY-MM-DD HH:MM", bg=BG, fg=MUTED,
+                 font=("Segoe UI", 8)).pack(anchor="w", padx=18, pady=(0, 8))
+        listing = tk.Listbox(window, bg=PANEL, fg=TEXT, selectbackground=BLUE_DARK,
+                             relief="flat", highlightthickness=1, highlightbackground=BORDER)
+        listing.pack(fill="both", expand=True, padx=18, pady=(0, 10))
+        rows: list[dict[str, Any]] = []
+
+        def refresh() -> None:
+            rows[:] = sorted(manager.list(), key=lambda item: str(item.get("due", "")))
+            listing.delete(0, "end")
+            for item in rows:
+                state = "Done" if item.get("dismissed") else "Pending"
+                listing.insert("end", f"{state}  ·  {item.get('due', '')[:16]}  ·  {item.get('title', '')}")
+
+        def add_reminder() -> None:
+            try:
+                parsed = datetime.datetime.strptime(due_var.get().strip(), "%Y-%m-%d %H:%M")
+                local_due = parsed.astimezone().isoformat(timespec="minutes")
+                manager.add(title_var.get(), local_due)
+                title_var.set("")
+                refresh()
+                status.configure(text="Reminder saved. It will alert while J.A.R.V.I.S. is running.", fg=SUCCESS)
+            except (ValueError, OSError) as error:
+                messagebox.showerror("Invalid reminder", "Enter reminder text and a valid local date/time in YYYY-MM-DD HH:MM format.", parent=window)
+
+        def dismiss_selected() -> None:
+            selection = listing.curselection()
+            if selection and selection[0] < len(rows):
+                item = rows[selection[0]]
+                if not item.get("dismissed"):
+                    manager.dismiss(str(item["id"]))
+                    refresh()
+                    status.configure(text="Reminder dismissed.", fg=ACCENT)
+
+        def delete_selected() -> None:
+            selection = listing.curselection()
+            if selection and selection[0] < len(rows):
+                manager.store.delete(str(rows[selection[0]]["id"]))
+                refresh()
+                status.configure(text="Reminder deleted.", fg=ACCENT)
+
+        actions = tk.Frame(window, bg=BG)
+        actions.pack(fill="x", padx=18, pady=(0, 8))
+        tk.Button(actions, text="Add reminder", command=add_reminder, bg=ACCENT, fg="#06202C",
+                  relief="flat", bd=0, padx=14, pady=8).pack(side="left")
+        tk.Button(actions, text="Dismiss selected", command=dismiss_selected, bg=PANEL_LIGHT, fg=TEXT,
+                  relief="flat", bd=0, padx=12, pady=8).pack(side="left", padx=6)
+        tk.Button(actions, text="Delete selected", command=delete_selected, bg=PANEL_LIGHT, fg=TEXT,
+                  relief="flat", bd=0, padx=12, pady=8).pack(side="left")
+        status = tk.Label(window, text="Reminders are checked every 30 seconds while J.A.R.V.I.S. is open.",
+                          bg=BG, fg=MUTED, font=("Segoe UI", 8))
+        status.pack(anchor="w", padx=18, pady=(0, 12))
+        refresh()
+        self._apply_theme_tree(window, THEMES[self.theme_name])
 
     def export_chat(self) -> None:
         if not self.history:
             return
         destination = filedialog.asksaveasfilename(
             title="Export J.A.R.V.I.S. conversation",
-            defaultextension=".txt",
-            filetypes=[("Text files", "*.txt"), ("Markdown files", "*.md")],
-            initialfile="jarvis_conversation.txt",
+            defaultextension=".md",
+            filetypes=[("Markdown files", "*.md"), ("Text files", "*.txt"), ("JSON conversation", "*.json")],
+            initialfile="jarvis_conversation.md",
         )
         if not destination:
             return
-        lines = ["J.A.R.V.I.S. Conversation", "=" * 28, ""]
-        for role, raw_content in list(self.transcript):
-            if role not in {"user", "assistant"}:
-                continue
-            content = str(raw_content).strip()
-            if content:
-                lines.extend(["You" if role == "user" else "J.A.R.V.I.S.", content, ""])
+        suffix = Path(destination).suffix.casefold()
+        if suffix == ".json":
+            export_text = json.dumps(
+                _conversation_export_payload(self.conversation_id, self.transcript),
+                ensure_ascii=False, indent=2,
+            )
+        else:
+            markdown = suffix == ".md"
+            lines = ["# J.A.R.V.I.S. Conversation" if markdown else "J.A.R.V.I.S. Conversation",
+                     f"Exported: {datetime.datetime.now().astimezone().isoformat(timespec='seconds')}", ""]
+            for role, raw_content in list(self.transcript):
+                if role not in {"user", "assistant"}:
+                    continue
+                content = str(raw_content).strip()
+                if content:
+                    heading = "You" if role == "user" else "J.A.R.V.I.S."
+                    lines.extend([f"## {heading}" if markdown else heading, content, ""])
+            export_text = "\n".join(lines)
         try:
-            Path(destination).write_text("\n".join(lines), encoding="utf-8")
+            Path(destination).write_text(export_text, encoding="utf-8")
             self.status_label.configure(text=f"Conversation exported to {destination}", fg=ACCENT)
         except OSError as error:
             assistant.log_error("Conversation export failed.", error)
@@ -1358,19 +2321,29 @@ class JarvisApp:
         dialog = tk.Toplevel(self.root)
         dialog.title("J.A.R.V.I.S. settings")
         dialog.configure(bg=BG)
-        dialog.resizable(False, False)
+        dialog.geometry("580x720")
+        dialog.minsize(520, 620)
+        dialog.resizable(True, True)
         dialog.transient(self.root)
         dialog.grab_set()
+        settings_tabs = ttk.Notebook(dialog, style="Jarvis.TNotebook")
+        settings_tabs.pack(fill="both", expand=True, padx=14, pady=(14, 8))
+        appearance_tab = tk.Frame(settings_tabs, bg=BG)
+        ai_tab = tk.Frame(settings_tabs, bg=BG)
+        timer_tab = tk.Frame(settings_tabs, bg=BG)
+        settings_tabs.add(appearance_tab, text="Appearance")
+        settings_tabs.add(ai_tab, text="AI & model")
+        settings_tabs.add(timer_tab, text="Timer & sound")
         original_theme = self.theme_name
         theme_var = tk.StringVar(value=THEME_NAMES.get(self.theme_name, THEME_NAMES["midnight"]))
-        tk.Label(dialog, text="Appearance theme", bg=BG, fg=TEXT, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(18, 5))
+        tk.Label(appearance_tab, text="Appearance theme", bg=BG, fg=TEXT, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(18, 5))
         theme_combo = ttk.Combobox(
-            dialog, textvariable=theme_var, values=tuple(THEME_NAMES.values()),
+            appearance_tab, textvariable=theme_var, values=tuple(THEME_NAMES.values()),
             state="readonly", width=36, style="Jarvis.TCombobox",
         )
         theme_combo.pack(fill="x", padx=18, pady=(0, 4), ipady=4)
         theme_hint = tk.Label(
-            dialog, text="Preview themes instantly. Save to keep your choice next time.",
+            appearance_tab, text="Preview themes instantly. Save to keep your choice next time.",
             bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left",
         )
         theme_hint.pack(anchor="w", padx=18, pady=(0, 13))
@@ -1380,10 +2353,10 @@ class JarvisApp:
             self.apply_theme(selected)
 
         theme_combo.bind("<<ComboboxSelected>>", preview_theme)
-        tk.Label(dialog, text="Ollama model", bg=BG, fg=TEXT, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(0, 5))
+        tk.Label(ai_tab, text="Ollama model", bg=BG, fg=TEXT, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(0, 5))
         model_var = tk.StringVar(value=assistant.get_model_name())
         model_combo = ttk.Combobox(
-            dialog,
+            ai_tab,
             textvariable=model_var,
             values=assistant.MODEL_SUGGESTIONS,
             width=36,
@@ -1391,12 +2364,12 @@ class JarvisApp:
         )
         model_combo.pack(fill="x", padx=18, pady=(0, 6), ipady=4)
         tk.Label(
-            dialog,
+            ai_tab,
             text="Recommended for this PC: gemma4:e2b. Choose a model already installed in Ollama; you can also type another exact model tag.",
             bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left",
         ).pack(anchor="w", padx=18, pady=(0, 7))
 
-        model_hint = tk.Label(dialog, text="Installed model list has not been refreshed yet.", bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left")
+        model_hint = tk.Label(ai_tab, text="Installed model list has not been refreshed yet.", bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left")
         model_hint.pack(anchor="w", padx=18, pady=(0, 8))
 
         def refresh_models() -> None:
@@ -1418,7 +2391,7 @@ class JarvisApp:
                 assistant.log_error("Could not start installed-model discovery.", error)
                 model_hint.configure(text="Could not start model discovery. Check jarvis.log for details.")
 
-        model_actions = tk.Frame(dialog, bg=BG)
+        model_actions = tk.Frame(ai_tab, bg=BG)
         model_actions.pack(fill="x", padx=18, pady=(0, 14))
         tk.Button(
             model_actions, text="Refresh installed models", command=refresh_models,
@@ -1431,22 +2404,27 @@ class JarvisApp:
             relief="flat", padx=10, pady=5, cursor="hand2",
         ).pack(side="left", padx=(8, 0))
 
-        tk.Label(dialog, text="Context window", bg=BG, fg=TEXT, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(0, 5))
+        tk.Label(ai_tab, text="Context window", bg=BG, fg=TEXT, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(0, 5))
         context_var = tk.StringVar(value=str(assistant.get_num_ctx()))
         context_combo = ttk.Combobox(
-            dialog, textvariable=context_var,
+            ai_tab, textvariable=context_var,
             values=tuple(str(value) for value in assistant.SUPPORTED_CONTEXT_SIZES),
             state="readonly", width=14, style="Jarvis.TCombobox",
         )
         context_combo.pack(anchor="w", padx=18, pady=(0, 6))
         tk.Label(
-            dialog,
+            ai_tab,
             text="8,192 is the recommended balance for 16 GB RAM. Lower values can reduce memory use; higher values allow longer conversations but need more memory.",
             bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left",
         ).pack(anchor="w", padx=18, pady=(0, 14))
 
         timer_sound_var = tk.BooleanVar(value=bool(assistant.load_settings().get("timer_sound_enabled", True)))
-        timer_sound_row = tk.Frame(dialog, bg=BG)
+        alarm_sounds = assistant.list_timer_alarm_sounds()
+        selected_alarm = assistant.load_settings().get("timer_sound_id", "classic")
+        alarm_labels = {item["id"]: item["name"] + " · " + item["kind"] for item in alarm_sounds}
+        alarm_label_to_id = {value: key for key, value in alarm_labels.items()}
+        alarm_var = tk.StringVar(value=alarm_labels.get(selected_alarm, alarm_labels.get("classic", "Classic J.A.R.V.I.S. · Built-in")))
+        timer_sound_row = tk.Frame(timer_tab, bg=BG)
         timer_sound_row.pack(fill="x", padx=18, pady=(0, 14))
         tk.Checkbutton(
             timer_sound_row, text="Play a custom 10-second alarm when a timer finishes",
@@ -1454,19 +2432,62 @@ class JarvisApp:
             activeforeground=TEXT, selectcolor=PANEL, font=("Segoe UI", 9),
             relief="flat", highlightthickness=0,
         ).pack(side="left", anchor="w")
-        timer_sound_actions = tk.Frame(dialog, bg=BG)
+        tk.Label(timer_tab, text="Timer alarm sound", bg=BG, fg=TEXT, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(0, 5))
+        alarm_combo = ttk.Combobox(timer_tab, textvariable=alarm_var, values=tuple(alarm_labels.values()), state="readonly", width=36, style="Jarvis.TCombobox")
+        alarm_combo.pack(fill="x", padx=18, pady=(0, 7), ipady=4)
+
+        def refresh_alarm_choices(choose_id: str | None = None) -> None:
+            nonlocal alarm_sounds, alarm_labels, alarm_label_to_id
+            alarm_sounds = assistant.list_timer_alarm_sounds()
+            alarm_labels = {item["id"]: item["name"] + " · " + item["kind"] for item in alarm_sounds}
+            alarm_label_to_id = {value: key for key, value in alarm_labels.items()}
+            alarm_combo.configure(values=tuple(alarm_labels.values()))
+            if choose_id in alarm_labels:
+                alarm_var.set(alarm_labels[choose_id])
+            elif alarm_var.get() not in alarm_label_to_id:
+                alarm_var.set(alarm_labels.get("classic", "Classic J.A.R.V.I.S. · Built-in"))
+
+        def preview_selected_alarm() -> None:
+            sound_id = alarm_label_to_id.get(alarm_var.get())
+            if not sound_id:
+                messagebox.showwarning("Choose an alarm", "Select an alarm sound first.", parent=dialog)
+            elif not assistant.preview_timer_alarm_sound(sound_id):
+                messagebox.showinfo("Preview unavailable", "Previews are paused while a timer is counting down or an alarm is playing.", parent=dialog)
+
+        def import_alarm() -> None:
+            filename = filedialog.askopenfilename(parent=dialog, title="Import a timer alarm", filetypes=[("Audio files", "*.wav *.mp3"), ("WAV audio", "*.wav"), ("MP3 audio", "*.mp3")])
+            if not filename:
+                return
+            try:
+                item = assistant.import_timer_alarm_sound(filename)
+                refresh_alarm_choices(item["id"])
+            except (OSError, ValueError) as error:
+                messagebox.showerror("Could not import alarm", str(error), parent=dialog)
+
+        def remove_alarm() -> None:
+            sound_id = alarm_label_to_id.get(alarm_var.get())
+            if not sound_id or not sound_id.startswith("custom_"):
+                messagebox.showinfo("Built-in alarm", "Built-in sounds cannot be removed. Select an imported sound to remove it.", parent=dialog)
+                return
+            if not messagebox.askyesno("Remove imported alarm", "Remove this imported sound from this PC?", parent=dialog):
+                return
+            try:
+                assistant.remove_timer_alarm_sound(sound_id)
+                refresh_alarm_choices("classic")
+            except (OSError, ValueError) as error:
+                messagebox.showerror("Could not remove alarm", str(error), parent=dialog)
+
+        alarm_actions = tk.Frame(timer_tab, bg=BG)
+        alarm_actions.pack(fill="x", padx=18, pady=(0, 8))
+        tk.Button(alarm_actions, text="Preview", command=preview_selected_alarm, bg=PANEL_LIGHT, fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left")
+        tk.Button(alarm_actions, text="Import WAV / MP3…", command=import_alarm, bg=BLUE_DARK, fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left", padx=(7, 0))
+        tk.Button(alarm_actions, text="Remove imported", command=remove_alarm, bg=PANEL_LIGHT, fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left", padx=(7, 0))
+        tk.Label(timer_tab, text="Four built-in sounds are included. Import WAV or MP3 files; imported sounds are stored in your Windows user-data folder, so app updates keep them. Previews are disabled while timers are active. Timer alarms play for ten seconds.", bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left").pack(anchor="w", padx=18, pady=(0, 10))
+
+        timer_sound_actions = tk.Frame(timer_tab, bg=BG)
         timer_sound_actions.pack(fill="x", padx=18, pady=(0, 14))
-        tk.Button(
-            timer_sound_actions, text="Test 10-second alarm",
-            command=lambda: assistant.play_timer_sound(force=True),
-            bg=PANEL_LIGHT, fg=TEXT, activebackground=BORDER, relief="flat",
-            padx=10, pady=5, cursor="hand2",
-        ).pack(side="left")
-        tk.Button(
-            timer_sound_actions, text="Stop sound", command=assistant.stop_timer_sound,
-            bg=PANEL_LIGHT, fg=TEXT, activebackground=BORDER, relief="flat",
-            padx=10, pady=5, cursor="hand2",
-        ).pack(side="left", padx=(8, 0))
+        tk.Button(timer_sound_actions, text="Test 10-second alarm", command=lambda: assistant.test_timer_alarm_sound(), bg=PANEL_LIGHT, fg=TEXT, activebackground=BORDER, relief="flat", padx=10, pady=5, cursor="hand2").pack(side="left")
+        tk.Button(timer_sound_actions, text="Stop sound", command=assistant.stop_timer_sound, bg=PANEL_LIGHT, fg=TEXT, activebackground=BORDER, relief="flat", padx=10, pady=5, cursor="hand2").pack(side="left", padx=(8, 0))
 
         def save_and_close() -> None:
             try:
@@ -1478,12 +2499,16 @@ class JarvisApp:
                 assistant.save_settings(
                     theme=self.theme_name,
                     timer_sound_enabled=timer_sound_var.get(),
+                    timer_sound_id=alarm_label_to_id.get(alarm_var.get(), "classic"),
                 )
                 assistant.set_timer_sound_enabled(timer_sound_var.get(), persist=False)
+                assistant.set_timer_alarm_sound(alarm_label_to_id.get(alarm_var.get(), "classic"), persist=False)
             except (ValueError, OSError) as error:
                 messagebox.showerror("Could not save settings", str(error), parent=dialog)
                 return
             self.model_label.configure(text=f"{chosen} · {context_size:,} token context · On-device")
+            self.snapshot_model_value.configure(text=chosen)
+            self.snapshot_context_value.configure(text=f"{context_size:,} tokens")
             dialog.destroy()
             self._start_connection_check()
 
@@ -1504,10 +2529,42 @@ class JarvisApp:
         refresh_models()
         dialog.bind("<Return>", lambda _event: save_and_close())
 
+    def _refresh_system_telemetry(self, *, schedule_next: bool = True) -> None:
+        """Refresh live hardware figures on a worker so the UI remains responsive."""
+        if self.closing:
+            return
+        if schedule_next:
+            try:
+                self.root.after(5000, self._refresh_system_telemetry)
+            except tk.TclError:
+                self.closing = True
+                return
+        if self._telemetry_refreshing:
+            return
+        self._telemetry_refreshing = True
+        try:
+            self.telemetry_refresh_button.configure(state="disabled", text="Refreshing…")
+        except tk.TclError:
+            pass
+
+        def worker() -> None:
+            values = _read_windows_system_telemetry()
+            self.events.put(("system_telemetry", values))
+
+        thread = threading.Thread(target=worker, name="JARVIS-System-Telemetry", daemon=True)
+        try:
+            thread.start()
+        except RuntimeError as error:
+            assistant.log_error("Could not start system telemetry refresh.", error)
+            self.events.put(("system_telemetry", {
+                "cpu": "Unavailable", "memory": "Unavailable", "disk": "Unavailable",
+            }))
+
     def _start_connection_check(self) -> None:
         if self.closing:
             return
         self.connection_label.configure(text="Checking Ollama…", fg=MUTED)
+        self.snapshot_ollama_value.configure(text="Checking…", fg=MUTED)
         worker = threading.Thread(
             target=self._connection_check_worker,
             name="JARVIS-Ollama-Check",
@@ -1520,11 +2577,19 @@ class JarvisApp:
             self.events.put(("status", (False, "Ollama status unavailable")))
 
     def _connection_check_worker(self) -> None:
-        try:
-            status = assistant.check_ollama_status()
-        except Exception as error:
-            assistant.log_error("Ollama status check failed unexpectedly.", error)
-            status = (False, "Ollama status unavailable · see jarvis.log")
+        status = (False, "Ollama status unavailable · see jarvis.log")
+        for attempt in range(3):
+            try:
+                status = assistant.check_ollama_status()
+            except Exception as error:
+                assistant.log_error("Ollama status check failed unexpectedly.", error)
+                status = (False, "Ollama status unavailable · see jarvis.log")
+            # A missing selected model is actionable but does not mean Ollama
+            # is offline. Retry only transport/startup failures, not that case.
+            if status[0] or "Ollama offline" not in status[1] or attempt == 2:
+                break
+            self.events.put(("connection_retry", attempt + 2))
+            threading.Event().wait(0.75 * (attempt + 1))
         self.events.put(("status", status))
 
     def open_workspace(self, focus_search: bool = False) -> None:
@@ -1555,7 +2620,7 @@ class JarvisApp:
         top.pack(fill="x")
         tk.Label(top, text="Command Centre", bg=BG, fg=TEXT,
                  font=("Segoe UI", 23, "bold")).pack(side="left")
-        tk.Label(top, text="25 LOCAL TOOLS", bg=ACCENT_DARK, fg=ACCENT,
+        tk.Label(top, text="30 LOCAL TOOLS", bg=ACCENT_DARK, fg=ACCENT,
                  font=("Segoe UI", 8, "bold"), padx=10, pady=6).pack(side="right")
         tk.Label(header, text="Find a tool, filter by category, then launch an example directly in chat.",
                  bg=BG, fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w", pady=(5, 14))
@@ -1582,7 +2647,7 @@ class JarvisApp:
         content.pack(fill="both", expand=True, padx=24, pady=(0, 18))
         content.grid_rowconfigure(1, weight=1)
         content.grid_columnconfigure(0, weight=1)
-        count_label = tk.Label(content, text="25 tools available", bg=BG, fg=MUTED,
+        count_label = tk.Label(content, text=f"{len(workspace.FEATURE_CATALOG)} tools available", bg=BG, fg=MUTED,
                                font=("Segoe UI", 9, "bold"))
         count_label.grid(row=0, column=0, sticky="w", pady=(0, 10))
         grid_shell = tk.Frame(content, bg=BG)
@@ -1601,7 +2666,6 @@ class JarvisApp:
         cards_frame = tk.Frame(canvas, bg=BG)
         card_window = canvas.create_window((0, 0), window=cards_frame, anchor="nw")
         cards_frame.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.bind("<Configure>", lambda event: canvas.itemconfigure(card_window, width=event.width))
         canvas.bind_all("<MouseWheel>", self._on_mousewheel)
 
         def draw_cards(*_args) -> None:
@@ -1614,14 +2678,17 @@ class JarvisApp:
                        and (not query or query in " ".join((item["title"], item["description"], item["category"], item["keywords"])).casefold())]
             for child in cards_frame.winfo_children():
                 child.destroy()
-            count_label.configure(text=f"{len(matches)} of 25 tools shown")
+            count_label.configure(text=f"{len(matches)} of {len(workspace.FEATURE_CATALOG)} tools shown")
             if not matches:
                 tk.Label(cards_frame, text="No tools match that search. Try another phrase.",
                          bg=BG, fg=MUTED, font=("Segoe UI", 11)).pack(pady=40)
                 self._apply_theme_tree(cards_frame, THEMES[self.theme_name])
                 return
+            available_width = max(360, canvas.winfo_width())
+            columns = 1 if available_width < 820 else 2
+            card_wrap = max(240, (available_width // columns) - 64)
             for index, item in enumerate(matches):
-                row, col = divmod(index, 2)
+                row, col = divmod(index, columns)
                 card = tk.Frame(cards_frame, bg=PANEL, highlightbackground=BORDER,
                                 highlightthickness=1, padx=16, pady=14)
                 card.grid(row=row, column=col, sticky="nsew", padx=7, pady=7)
@@ -1634,7 +2701,7 @@ class JarvisApp:
                          fg=ACCENT, font=("Segoe UI", 7, "bold"), padx=6, pady=3).pack(side="right")
                 tk.Label(card, text=item["description"], bg=PANEL, fg=MUTED,
                          font=("Segoe UI", 9), justify="left", anchor="w",
-                         wraplength=390, height=2).pack(fill="x", pady=(9, 12))
+                         wraplength=card_wrap, height=2).pack(fill="x", pady=(9, 12))
                 action_row = tk.Frame(card, bg=PANEL)
                 action_row.pack(fill="x")
                 tk.Button(action_row, text="Use example  →",
@@ -1649,6 +2716,11 @@ class JarvisApp:
                           padx=10, pady=7, cursor="hand2").pack(side="left", padx=(8, 0))
             self._apply_theme_tree(cards_frame, THEMES[self.theme_name])
 
+        def resize_workspace(event: tk.Event) -> None:
+            canvas.itemconfigure(card_window, width=event.width)
+            draw_cards()
+
+        canvas.bind("<Configure>", resize_workspace)
         self.workspace_search.trace_add("write", draw_cards)
         category_var.trace_add("write", draw_cards)
         draw_cards()
@@ -1764,7 +2836,7 @@ class JarvisApp:
                 identifier = str(reminder.get("id", ""))
                 if identifier and identifier not in self._notified_reminder_ids:
                     self._notified_reminder_ids.add(identifier)
-                    assistant.speak(f"Reminder: {reminder.get('title', 'You have a reminder')}. Say dismiss reminder {identifier[:8]} when finished.")
+                    assistant.speak(f"Reminder: {reminder.get('title', 'You have a reminder')}.")
         except Exception as error:
             assistant.log_error("Could not check saved reminders.", error)
         try:
@@ -1781,8 +2853,24 @@ class JarvisApp:
             # A settings or Tk geometry failure must never prevent the window
             # from closing. Preserve the detail in the diagnostic log.
             assistant.log_error("Could not save the desktop window size.", error)
+        if hasattr(self, "transcript"):
+            self._save_conversation()
+        if hasattr(self, "input"):
+            self._save_composer_draft()
+        draft_save_job = getattr(self, "_draft_save_job", None)
+        if draft_save_job is not None:
+            try:
+                self.root.after_cancel(draft_save_job)
+            except (tk.TclError, AttributeError):
+                pass
+            self._draft_save_job = None
         self.closing = True
         assistant.ui_message_callback = None
+        try:
+            assistant.cancel_timers()
+            assistant.stop_timer_sound()
+        except Exception as error:
+            assistant.log_error("Could not stop timer activity during shutdown.", error)
         try:
             self.root.unbind_all("<MouseWheel>")
             self.root.destroy()
@@ -1790,7 +2878,21 @@ class JarvisApp:
             pass
 
 
+def _enable_windows_dpi_awareness() -> None:
+    """Ask Windows for sharper Tk scaling; safely fall back on older systems."""
+    try:
+        import ctypes
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except (AttributeError, OSError):
+            ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        # DPI APIs are Windows-only and must never block source-mode startup.
+        return
+
+
 def main() -> None:
+    _enable_windows_dpi_awareness()
     try:
         root = tk.Tk()
         JarvisApp(root)

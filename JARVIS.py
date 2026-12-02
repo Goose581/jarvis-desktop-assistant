@@ -25,6 +25,8 @@ import shutil
 import threading
 import time
 import traceback
+import wave
+import struct
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -37,7 +39,7 @@ import jarvis_spotify as spotify
 spotify_control = spotify.spotify_control
 
 APP_NAME = "J.A.R.V.I.S."
-APP_VERSION = "1.7.1"
+APP_VERSION = "1.8.0"
 # Recommended lightweight model for J.A.R.V.I.S. on the user's 16 GB DDR3 PC.
 DEFAULT_MODEL = "gemma4:e2b"
 LEGACY_DEFAULT_MODELS = {"llama3.2:1b"}
@@ -137,6 +139,7 @@ def load_settings() -> dict[str, Any]:
         "window_geometry": "1360x860",
         "theme": "midnight",
         "timer_sound_enabled": True,
+        "timer_sound_id": "classic",
         "settings_version": SETTINGS_VERSION,
     }
     with _settings_lock:
@@ -174,6 +177,9 @@ def load_settings() -> dict[str, Any]:
             timer_sound = raw.get("timer_sound_enabled", True)
             if isinstance(timer_sound, bool):
                 defaults["timer_sound_enabled"] = timer_sound
+            sound_id = raw.get("timer_sound_id", "classic")
+            if isinstance(sound_id, str) and re.fullmatch(r"[a-z0-9_-]{1,48}", sound_id):
+                defaults["timer_sound_id"] = sound_id
         except FileNotFoundError:
             pass
         except (OSError, json.JSONDecodeError, TypeError, ValueError) as error:
@@ -183,7 +189,7 @@ def load_settings() -> dict[str, Any]:
 
 def save_settings(**changes: Any) -> None:
     """Validate and atomically save supported preferences, without write races."""
-    allowed = {"voice_enabled", "model", "num_ctx", "window_geometry", "theme", "timer_sound_enabled"}
+    allowed = {"voice_enabled", "model", "num_ctx", "window_geometry", "theme", "timer_sound_enabled", "timer_sound_id"}
     unknown = set(changes) - allowed
     if unknown:
         raise ValueError(f"Unsupported settings: {', '.join(sorted(unknown))}")
@@ -191,6 +197,8 @@ def save_settings(**changes: Any) -> None:
         raise ValueError("voice_enabled must be a boolean.")
     if "timer_sound_enabled" in changes and not isinstance(changes["timer_sound_enabled"], bool):
         raise ValueError("timer_sound_enabled must be a boolean.")
+    if "timer_sound_id" in changes and (not isinstance(changes["timer_sound_id"], str) or not re.fullmatch(r"[a-z0-9_-]{1,48}", changes["timer_sound_id"])):
+        raise ValueError("The selected alarm sound is invalid.")
     if "model" in changes:
         model = changes["model"]
         if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9_.:/-]{1,100}", model.strip()):
@@ -225,6 +233,7 @@ MODEL_NAME = str(_settings.get("model", DEFAULT_MODEL))
 NUM_CTX = int(_settings.get("num_ctx", DEFAULT_NUM_CTX))
 voice_enabled = bool(_settings.get("voice_enabled", True))
 timer_sound_enabled = bool(_settings.get("timer_sound_enabled", True))
+timer_sound_id = str(_settings.get("timer_sound_id", "classic"))
 
 
 def get_app_version() -> str:
@@ -953,41 +962,268 @@ def set_timer_sound_enabled(enabled: bool, *, persist: bool = True) -> None:
             log_error("Could not save the timer sound preference.", error)
 
 
-def play_timer_sound(*, force: bool = False) -> bool:
-    """Play J.A.R.V.I.S.'s bundled custom alarm WAV asynchronously for ten seconds.
+BUILTIN_ALARM_SOUNDS = {
+    "classic": "Classic J.A.R.V.I.S.",
+    "soft_chime": "Soft chime",
+    "digital_pulse": "Digital pulse",
+    "rising_alert": "Rising alert",
+}
+_sound_playback_lock = threading.RLock()
+_sound_stop_timer: threading.Timer | None = None
+_sound_playback_kind: str | None = None
+_sound_playback_backend: str | None = None
 
-    This deliberately uses a packaged audio file with winsound.PlaySound; it
-    never calls MessageBeep and never uses the user's Windows notification tone.
-    """
+
+def _alarm_sound_directory() -> Path:
+    folder = user_data_dir() / "alarm_sounds"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def _write_builtin_alarm(sound_id: str) -> Path:
+    """Create a small original two-second WAV motif in the persistent user cache."""
+    import math as _math
+    path = _alarm_sound_directory() / f"builtin_{sound_id}.wav"
+    if path.is_file():
+        return path
+    rate, duration = 22050, 2.0
+    patterns = {
+        "classic": ((660, 880), (0.0, 0.52), (0.48, 1.0)),
+        "soft_chime": ((523, 659, 784), (0.0, 0.24, 0.48), (0.55, 0.8, 1.05)),
+        "digital_pulse": ((880, 0, 1175, 0), (0.0, 0.22, 0.48, 0.7), (0.13, 0.35, 0.61, 0.83)),
+        "rising_alert": ((440, 554, 659, 880), (0.0, 0.24, 0.48, 0.72), (0.21, 0.45, 0.69, 1.2)),
+    }
+    frequencies, starts, ends = patterns.get(sound_id, patterns["classic"])
+    frames = bytearray()
+    for index in range(int(rate * duration)):
+        t, value = index / rate, 0.0
+        for frequency, begin, finish in zip(frequencies, starts, ends):
+            if frequency and begin <= t <= finish:
+                fade = max(0.0, min(1.0, (t - begin) / 0.025, (finish - t) / 0.04))
+                value += _math.sin(2 * _math.pi * frequency * t) * fade * 0.22
+        frames.extend(struct.pack("<h", int(max(-1.0, min(1.0, value)) * 32767)))
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        wav.writeframes(frames)
+    return path
+
+
+def list_timer_alarm_sounds() -> list[dict[str, str]]:
+    sounds = [{"id": key, "name": name, "kind": "Built-in"} for key, name in BUILTIN_ALARM_SOUNDS.items()]
+    try:
+        folder = _alarm_sound_directory()
+        imported = [*folder.glob("custom_*.wav"), *folder.glob("custom_*.mp3")]
+        for path in sorted(imported, key=lambda item: item.name.lower()):
+            sounds.append({"id": path.stem, "name": path.stem[7:].replace("_", " "), "kind": "Imported"})
+    except OSError as error:
+        log_error("Could not list imported alarm sounds.", error)
+    return sounds
+
+
+def set_timer_alarm_sound(sound_id: str, *, persist: bool = True) -> str:
+    global timer_sound_id
+    cleaned = str(sound_id).strip()
+    if cleaned not in {item["id"] for item in list_timer_alarm_sounds()}:
+        raise ValueError("That alarm sound is not available.")
+    if persist:
+        save_settings(timer_sound_id=cleaned)
+    timer_sound_id = cleaned
+    return timer_sound_id
+
+
+def import_timer_alarm_sound(source_path: str | Path) -> dict[str, str]:
+    """Import a validated WAV or MP3 into user data, safe across app updates."""
+    source = Path(source_path)
+    extension = source.suffix.lower()
+    if extension not in {".wav", ".mp3"} or not source.is_file():
+        raise ValueError("Please choose a WAV or MP3 audio file.")
+    if extension == ".wav":
+        try:
+            with wave.open(str(source), "rb") as wav:
+                channels, width, rate = wav.getnchannels(), wav.getsampwidth(), wav.getframerate()
+                duration = wav.getnframes() / float(rate or 1)
+                if wav.getcomptype() != "NONE" or channels not in (1, 2) or width not in (1, 2, 3, 4) or not 8000 <= rate <= 96000 or not 0.25 <= duration <= 60:
+                    raise ValueError("WAV must be uncompressed PCM, mono or stereo, 8–96 kHz, and 0.25–60 seconds long.")
+        except (wave.Error, EOFError) as error:
+            raise ValueError("That WAV file could not be read. Choose a standard PCM WAV file.") from error
+    else:
+        if source.stat().st_size < 1024 or source.stat().st_size > 25 * 1024 * 1024:
+            raise ValueError("MP3 files must be between 1 KB and 25 MB.")
+        with source.open("rb") as stream:
+            header = stream.read(10)
+        if not (header.startswith(b"ID3") or (len(header) >= 2 and header[0] == 0xFF and header[1] & 0xE0 == 0xE0)):
+            raise ValueError("That file does not look like a valid MP3 audio file.")
+    stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", source.stem).strip("_")[:32] or "alarm"
+    folder = _alarm_sound_directory()
+    target_stem, suffix = f"custom_{stem}", 2
+    while any((folder / f"{target_stem}{ext}").exists() for ext in (".wav", ".mp3")):
+        target_stem = f"custom_{stem}_{suffix}"
+        suffix += 1
+    target = folder / f"{target_stem}{extension}"
+    shutil.copy2(source, target)
+    return {"id": target.stem, "name": target.stem[7:].replace("_", " "), "kind": "Imported"}
+
+
+def remove_timer_alarm_sound(sound_id: str) -> bool:
+    if not isinstance(sound_id, str) or not re.fullmatch(r"custom_[A-Za-z0-9_-]{1,80}", sound_id):
+        raise ValueError("Only imported alarm sounds can be removed.")
+    folder = _alarm_sound_directory().resolve()
+    candidates = [(folder / f"{sound_id}{extension}").resolve() for extension in (".wav", ".mp3")]
+    path = next((candidate for candidate in candidates if candidate.parent == folder and candidate.is_file()), None)
+    if path is None:
+        return False
+    path.unlink()
+    if timer_sound_id == sound_id:
+        set_timer_alarm_sound("classic")
+    return True
+
+
+def _selected_alarm_path(sound_id: str | None = None) -> Path:
+    selected = sound_id or timer_sound_id
+    if selected in BUILTIN_ALARM_SOUNDS:
+        if selected == "classic":
+            bundled = resource_path(TIMER_SOUND_RELATIVE_PATH)
+            if bundled.is_file():
+                return bundled
+        return _write_builtin_alarm(selected)
+    if re.fullmatch(r"custom_[A-Za-z0-9_-]{1,80}", selected):
+        folder = _alarm_sound_directory().resolve()
+        for extension in (".wav", ".mp3"):
+            candidate = (folder / f"{selected}{extension}").resolve()
+            if candidate.parent == folder and candidate.is_file():
+                return candidate
+    return _selected_alarm_path("classic")
+
+
+def _stop_audio_backend() -> None:
+    """Stop only the backend that actually owns the current alarm stream."""
+    global _sound_playback_backend
+    backend = _sound_playback_backend
+    _sound_playback_backend = None
+    if backend == "pygame":
+        import pygame
+        pygame.mixer.music.stop()
+    elif backend == "winsound":
+        import winsound
+        winsound.PlaySound(None, 0)
+
+
+def _play_alarm_file(path: Path, seconds: float, kind: str) -> bool:
+    global _sound_stop_timer, _sound_playback_kind, _sound_playback_backend
+    with _sound_playback_lock:
+        if _sound_playback_kind == "timer":
+            return False
+        try:
+            if _sound_stop_timer is not None:
+                _sound_stop_timer.cancel()
+                _sound_stop_timer = None
+            # A preview may switch between the Windows WAV backend and pygame's
+            # MP3 stream. Stop the previous owner before starting the next one.
+            if _sound_playback_backend is not None:
+                _stop_audio_backend()
+            if path.suffix.lower() == ".mp3":
+                import pygame
+                if not pygame.mixer.get_init():
+                    pygame.mixer.init()
+                # Some SDL_mixer/MP3 decoder combinations report 0 or -1
+                # for get_length() even after a valid stream has loaded. Treat
+                # those values as unknown rather than rejecting playable MP3s.
+                pygame.mixer.music.load(str(path))
+                duration = pygame.mixer.music.get_length()
+                if duration > 0 and duration < 0.25:
+                    raise ValueError("MP3 audio must be at least 0.25 seconds long.")
+                if duration > 60:
+                    raise ValueError("MP3 audio must be no longer than 60 seconds.")
+                _sound_playback_backend = "pygame"
+                pygame.mixer.music.play(loops=-1)
+            else:
+                import winsound
+                winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP | winsound.SND_NODEFAULT)
+                _sound_playback_backend = "winsound"
+            _sound_playback_kind = kind
+            def stop_later() -> None:
+                global _sound_playback_kind, _sound_stop_timer, _sound_playback_backend
+                with _sound_playback_lock:
+                    try:
+                        _stop_audio_backend()
+                    finally:
+                        _sound_playback_kind = None
+                        _sound_stop_timer = None
+            _sound_stop_timer = threading.Timer(seconds, stop_later)
+            _sound_stop_timer.daemon = True
+            _sound_stop_timer.start()
+            return True
+        except Exception as error:
+            # A backend may have started before a later step (for example,
+            # timer creation) failed. Always stop it and clear any timer so a
+            # failed preview cannot leave audio running in the background.
+            if _sound_stop_timer is not None:
+                try:
+                    _sound_stop_timer.cancel()
+                except Exception:
+                    pass
+                _sound_stop_timer = None
+            try:
+                _stop_audio_backend()
+            except Exception as stop_error:
+                log_error("Could not stop a failed alarm playback session.", stop_error)
+            _sound_playback_kind = None
+            _sound_playback_backend = None
+            log_error("The selected J.A.R.V.I.S. alarm could not be played.", error)
+            return False
+
+
+def play_timer_sound(*, force: bool = False) -> bool:
     if not force and not timer_sound_enabled:
         return False
     try:
-        import winsound  # Windows standard library; imported only when needed.
-
-        sound_path = resource_path(TIMER_SOUND_RELATIVE_PATH)
-        if not sound_path.is_file():
-            raise FileNotFoundError(f"The bundled timer alarm is missing: {sound_path}")
-        flags = winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT
-        # The WAV itself is exactly ten seconds long. Async playback keeps the
-        # timer callback and the GUI responsive while the custom alarm plays.
-        winsound.PlaySound(str(sound_path), flags)
-        return True
+        return _play_alarm_file(_selected_alarm_path(), TIMER_SOUND_DURATION_SECONDS, "timer")
     except Exception as error:
-        # Do not fall back to MessageBeep: the user explicitly chose a custom tone.
-        log_error("The custom J.A.R.V.I.S. timer alarm could not be played.", error)
+        log_error("The selected J.A.R.V.I.S. timer alarm could not be played.", error)
+        return False
+
+
+def test_timer_alarm_sound() -> bool:
+    """Run the full ten-second test only when no countdown is active."""
+    with _timer_lock:
+        if _active_timers:
+            return False
+    return play_timer_sound(force=True)
+
+
+def preview_timer_alarm_sound(sound_id: str | None = None) -> bool:
+    """Preview for three seconds; refuse while a countdown or timer alarm is active."""
+    with _timer_lock:
+        if _active_timers:
+            return False
+    with _sound_playback_lock:
+        if _sound_playback_kind == "timer":
+            return False
+    try:
+        if sound_id is not None and sound_id not in {item["id"] for item in list_timer_alarm_sounds()}:
+            raise ValueError("That alarm sound is not available.")
+        return _play_alarm_file(_selected_alarm_path(sound_id), 3.0, "preview")
+    except Exception as error:
+        log_error("Alarm preview failed.", error)
         return False
 
 
 def stop_timer_sound() -> bool:
-    """Stop the currently playing J.A.R.V.I.S. alarm, if any."""
+    global _sound_stop_timer, _sound_playback_kind
     try:
-        import winsound
-        winsound.PlaySound(None, 0)
+        with _sound_playback_lock:
+            if _sound_stop_timer is not None:
+                _sound_stop_timer.cancel()
+                _sound_stop_timer = None
+            if _sound_playback_backend is not None:
+                _stop_audio_backend()
+            _sound_playback_kind = None
         return True
     except Exception as error:
         log_error("The custom J.A.R.V.I.S. timer alarm could not be stopped.", error)
         return False
-
 
 def set_timer(seconds: float, label: str = "Timer") -> str:
     if isinstance(seconds, bool):
@@ -1052,6 +1288,12 @@ def set_timer(seconds: float, label: str = "Timer") -> str:
         log_error("Could not start the timer.", error)
         return "I couldn't start that timer. Please try again."
     return f"I've set a {safe_label.lower()} for {format_duration(seconds)}."
+
+
+def get_active_timer_count() -> int:
+    """Return the number of currently scheduled, unfinished timers."""
+    with _timer_lock:
+        return sum(1 for timer in _active_timers if timer.is_alive())
 
 
 def cancel_timers(**kwargs: Any) -> str:
@@ -1585,7 +1827,7 @@ def get_help(**kwargs: Any) -> str:
     return (
         "I can calculate using BIDMAS, search the web, open apps and websites, "
         "take/read notes, paste exact text, set timers, open common folders, and control Spotify playback, search, and Spotify-only volume. "
-        "Workspace adds 25 local tools: world clocks, timezone and date tools, unit/percentage/bill calculators, "
+        "Workspace adds 30 local tools: world clocks, timezone and date tools, unit/percentage/bill calculators, "
         "text analysis and cleanup, case conversion, URL/JSON/Base64 tools, hashes, UUID/password generation, "
         "random picker, dice, stopwatch, Pomodoro planner, tasks, reminders, bookmarks, snippets and system health. "
         "Open Workspace in the sidebar to browse them, or ask me directly."
@@ -1634,16 +1876,35 @@ def type_text(text: str = "", **kwargs: Any) -> str:
         import pyautogui
         import pyperclip
 
+        try:
+            previous_clipboard = pyperclip.paste()
+        except Exception:
+            previous_clipboard = None
         pyperclip.copy(text)
         if pyperclip.paste() != text:
-            return "I couldn't verify the clipboard contents, so I didn't paste anything."
+            # Clipboard managers can briefly lag behind a write; retry once
+            # before reporting a failure and avoid pasting unverified text.
+            time.sleep(0.08)
+            pyperclip.copy(text)
+            if pyperclip.paste() != text:
+                return "I couldn't verify the clipboard contents, so I didn't paste anything."
         speak("Click where you want the text. Pasting in three seconds.")
         time.sleep(3)
+        if pyperclip.paste() != text:
+            return "The clipboard changed before the paste, so I stopped to avoid pasting the wrong text."
         pyautogui.hotkey("ctrl", "v", interval=0.08)
         return f"Paste command sent for {len(text)} characters."
     except Exception as error:
         log_error("Text paste failed.", error)
         return f"Typing error: {error}"
+    finally:
+        # Restore the previous clipboard only if it still contains our text;
+        # never overwrite something the user copied during the countdown.
+        try:
+            if previous_clipboard is not None and pyperclip.paste() == text:
+                pyperclip.copy(previous_clipboard)
+        except Exception:
+            pass
 
 
 # ==========================================

@@ -1,10 +1,10 @@
-## v1.7.1 — Updater safety hotfix
+## v1.8.0 — GUI refresh, reliability improvements and expanded alarm sounds
 
-- Existing v1.7.0 installations must run the v1.7.1 setup installer once to replace the external launcher and migrate the updater setting. Application data and Ollama models remain in their per-user data folders.
-- After v1.7.1, startup update checks show an approval prompt; choosing **Not now** leaves the installed version unchanged.
-
-## v1.7.0 — Accurate clock, five new Workspace tools and custom icon
-
+- Added a keyboard-first command palette on Ctrl+K for searching and launching common J.A.R.V.I.S. actions.
+- Added a dedicated Quick Notes manager backed by the existing per-user snippet store; notes can be created, edited, searched by title or content, and deleted locally.
+- Added a dedicated Reminders manager to create, review, dismiss and delete reminders; alerts are checked while J.A.R.V.I.S. is running.
+- Added pin/unpin controls to conversation history, preserving pinned state across saves and sorting pinned sessions first.
+- Expanded conversation export to portable, versioned JSON, and improved Markdown exports with headings and export timestamps; existing TXT export remains supported.
 - Time/date questions are answered locally from the Windows system clock, including seconds, weekday, calendar date and local timezone abbreviation; Ollama is not asked to estimate these facts.
 - Expanded deterministic date/time question recognition to cover weekday and date phrasing.
 - Added CSV insights (headers, row/column counts, empty cells and duplicate rows).
@@ -14,9 +14,24 @@
 - Added integer conversion between bases 2–36.
 - Added a generated blue/turquoise J.A.R.V.I.S. icon for the desktop executable, application window, installer, Start Menu and desktop shortcuts.
 - Added 300 new focused tests: 50 clock/date cases and 50 cases for each of the five new tools, plus validation and integration checks.
-- Updated app, launcher, installer, build and release metadata to v1.7.0.
+- Updated app, launcher, installer, build and release metadata to v1.8.0.
+- Added four original built-in timer alarm sounds, sound previews, and import/remove controls for WAV and MP3 files. Imported sounds and the selected alarm are saved under `%LOCALAPPDATA%\JARVIS\alarm_sounds` and survive application updates.
+- Alarm previews are blocked while a countdown is active; selected timer alarms play for ten seconds. WAV imports are validated before being copied into user data.
+- Recent conversations are saved locally and restored at startup; search and reopen earlier sessions from the History control or press Ctrl+H. The store is capped at 25 sessions and 2 MB.
+- Assistant Settings are grouped into Appearance, AI & model, and Timer & sound tabs. The dashboard adapts at narrower window widths, and Windows high-DPI scaling is enabled at startup. Focus mode hides the hero and quick-launch rail to give the conversation more room, and can be toggled back without losing the dashboard layout.
+- Retry the previous request from the chat toolbar. Text pasting verifies the clipboard and restores its previous contents only if you have not copied something else during the countdown.
+- Open Diagnostics from the chat toolbar to copy a system-only troubleshooting summary or open the local log file; chat messages are deliberately excluded.
+- Startup checks retry brief Ollama connection failures up to three times with a short back-off; a missing selected model is reported separately instead of being treated as an offline service.
+- The system snapshot updates with the selected model, context size and live Ollama connection state, including recovery retries.
+- WAV and MP3 playback stop the previous audio backend before switching, preventing overlapping previews.
+- The redesigned settings, responsive dashboard behaviour and reliability tools are implemented on this branch. The broader visual overhaul and final quality pass still need work and Windows CI validation; this is not a finished v1.8.0 release.
 - The existing Windows launcher automatically checks the latest GitHub Release at startup. When a newer release contains both the update ZIP and SHA-256 file, it downloads the package, verifies the checksum, stages it, swaps the app folder with rollback protection, and relaunches J.A.R.V.I.S. If checking/downloading fails, the installed version still starts. Settings and Ollama model data remain in the per-user data folders.
-- To publish this release, set the GitHub tag and title to `v1.7.0` and attach the Windows update ZIP, checksum and setup executable after a successful Windows build.
+- To publish this release, set the GitHub tag and title to `v1.8.0` and attach the Windows update ZIP, checksum and setup executable after a successful Windows build.
+## v1.7.1 — Updater safety hotfix
+
+- Existing v1.7.0 installations must run the v1.7.1 setup installer once to replace the external launcher and migrate the updater setting. Application data and Ollama models remain in their per-user data folders.
+- After v1.7.1, startup update checks show an approval prompt; choosing **Not now** leaves the installed version unchanged.
+
 ## v1.6.4 — Automatic Ollama startup and connection recovery
 
 J.A.R.V.I.S. checks the local Ollama API during startup. If the API is unavailable and `OLLAMA_HOST` is local/default, it locates the installed `ollama.exe`, starts `ollama.exe serve` invisibly in the background, and retries for up to 12 seconds. The same readiness check runs before chat and model-manager operations so Ollama can recover if it is closed while J.A.R.V.I.S. remains open. Remote `OLLAMA_HOST` configurations are not overridden. See `OLLAMA_AUTOSTART.md` for diagnostics.
@@ -84,7 +99,7 @@ The desktop interface now supports six switchable palettes (Midnight Blue, Arcti
 - Resilient Ollama local connection discovery through localhost/IPv4/IPv6 and proxy bypass for loopback.
 - Custom midnight-blue and turquoise Command Centre GUI, settings, voice switch, conversation export, copy support and updater.
 - Six selectable app-wide themes with live preview and persistent preference.
-- Searchable Workspace command centre with 25 built-in features, category filters, one-click examples and Ctrl+K command palette.
+- Searchable Workspace command centre with 30 built-in features, category filters, one-click examples and Ctrl+K command palette.
 - Interactive stopwatch and scheduled reminder notifications.
 - Local date/time, converters, text utilities, developer helpers, tasks, bookmarks and snippets in `jarvis_workspace.py`.
 
@@ -187,7 +202,7 @@ The tools are grouped into Time & dates, Calculators, Text & data, Developer too
 
 ## GitHub Releases and updates
 
-For v1.7.1, set the GitHub tag and title to `v1.7.1`. Attach `dist\JARVIS-Windows.zip` and `dist\JARVIS-Windows.zip.sha256` for update packages, plus `output\JARVIS-Setup.exe` for the one-time launcher hotfix and first-time installs. Build and test on Windows before publishing. Attach `dist\JARVIS-Windows.zip` and `dist\JARVIS-Windows.zip.sha256` for the prompted updater, plus `output\JARVIS-Setup.exe` for first-time installs. The repository must be public for the current unauthenticated updater design.
+For the current project, use tag and title `v1.8.0`. Build and test on Windows before publishing. Attach `dist\JARVIS-Windows.zip` and `dist\JARVIS-Windows.zip.sha256` for the prompted updater, plus `output\JARVIS-Setup.exe` for first-time installs. The repository must be public for the current unauthenticated updater design.
 
 ## Safety and notes
 

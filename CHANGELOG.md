@@ -1,3 +1,53 @@
+## v1.8.0 — GUI redesign and quality update
+- Added focused persistence tests for Quick Notes create/update/delete and reminder due/dismiss/reload behaviour.
+- Added a keyboard-first command palette on Ctrl+K for searching and launching common J.A.R.V.I.S. actions.
+- Added a dedicated Quick Notes manager backed by the existing per-user snippet store; notes can be created, edited, searched by title or content, and deleted locally.
+- Added a dedicated Reminders manager to create, review, dismiss and delete reminders; alerts are checked while J.A.R.V.I.S. is running.
+- Added pin/unpin controls to conversation history, preserving pinned state across saves and sorting pinned sessions first.
+- Expanded conversation export to portable, versioned JSON, and improved Markdown exports with headings and export timestamps; existing TXT export remains supported.
+- Add autosave and recovery for unsent chat drafts, stored locally in the J.A.R.V.I.S. user-data folder and restored into the composer after relaunch.
+- Show a local “Draft saved” indicator after the debounced write succeeds, and clear it when the composer is empty.
+- Debounce draft writes, cap saved text at the normal message limit, clear the saved draft after sending, and ignore corrupt or oversized draft files safely.
+- Add regression tests for multiline/Unicode draft recovery, empty-draft cleanup, input-size limits and invalid draft files.
+- Add a last-updated time to live hardware telemetry and include its timestamp in diagnostics so users can judge how fresh readings are.
+- Add a one-click telemetry refresh action, prevent overlapping refresh requests and keep the automatic five-second refresh schedule.
+- Compact the right-hand quick-launch and telemetry panels into a tighter layout to keep the live readings visible at common desktop window sizes.
+
+- Add a live System Telemetry panel using Windows CPU, physical-memory and system-drive APIs, refreshing every five seconds without blocking the interface.
+- Show the selected Ollama model, context window, checked connection state, voice-output setting and actual scheduled timer count.
+- Display “Unavailable” when a hardware reading cannot be retrieved; never substitute sample or guessed figures.
+- Include the latest hardware readings and active timer count in the privacy-conscious diagnostics summary.
+- Add regression tests for telemetry fields, unavailable fallbacks and active timer counting.
+
+- Lower the minimum window size to 1024×640 so the responsive layout can actually collapse its quick-launch rail on smaller displays; add `Ctrl+Shift+F` to toggle distraction-free Focus mode.
+- Fix MP3 alarm playback on systems where SDL_mixer reports an unknown stream duration (`0` or `-1`); valid MP3s are no longer rejected solely for that decoder limitation.
+- Ensure failed alarm starts and timer-scheduling errors stop any partially started audio backend and clear pending stop timers.
+- Add a regression test for MP3 playback when the decoder cannot report duration.
+- Make the Workspace tool catalogue reflow from two columns to one on narrow windows, with adaptive card text wrapping.
+- Add a regression test for responsive Workspace card layout.
+
+- Replace the placeholder lettermark in the GUI navigation rail with the generated J.A.R.V.I.S. brand artwork used by the Windows executable.
+- Add the same generated brand artwork to the main dashboard hero so the in-app identity matches the taskbar, executable and installer.
+- Keep a safe fallback mark if the optional image library or asset cannot be loaded, so a missing image never prevents the assistant from starting.
+- Update application, build, installer and Windows CI artifact metadata to v1.8.0.
+- Add regression tests confirming the logo asset is loaded in both GUI locations and bundled into the Windows build.
+- Add four original built-in timer sounds, a persistent sound selector, three-second previews, and import/remove controls for validated PCM WAV and MP3 files. MP3 decoding is bundled through pygame-ce.
+- Store imported sounds and generated built-in sound files in `%LOCALAPPDATA%\JARVIS\alarm_sounds`, outside the install folder, so updates preserve them.
+- Keep timer alarms at ten seconds and block previews while a countdown is active; add regression tests for sound catalog, import validation, persistence, removal and preview safety.
+- Add persistent local conversation history: restore the latest chat at startup, search and reopen up to 25 recent sessions, and save atomically in the per-user J.A.R.V.I.S. data folder with a 2 MB storage bound.
+- Reorganise Assistant Settings into Appearance, AI & model, and Timer & sound tabs, with theme-aware tab styling.
+- Make the dashboard responsive: the secondary quick-action rail collapses on narrower windows, and Windows DPI awareness is enabled before Tkinter starts.
+- Add a distraction-free Focus mode that hides the dashboard hero and quick-launch rail to expand the conversation; toggle back to restore the normal dashboard.
+- Add one-click retry for the last user request and a Ctrl+H shortcut for conversation history.
+- Add a Diagnostics panel with a copyable system summary and direct access to the local log; conversation content is excluded from the summary.
+- Improve startup recovery by retrying transient Ollama connection failures up to three times with a short back-off, while reporting a missing selected model separately.
+- Keep the system snapshot live as the selected model, context size and Ollama connection/retry state change.
+- Improve text pasting by verifying the clipboard before pasting, retrying one transient mismatch, and restoring the previous clipboard only when the user has not changed it during the countdown.
+- Stop the previous audio backend before switching WAV/MP3 previews, and stop only the backend that actually owns the current playback stream.
+- Add regression tests for conversation restore/storage limits, responsive layout, tabbed settings, retry controls, clipboard safety and WAV/MP3 backend switching.
+- The redesigned dashboard and the remaining quality improvements are still in development; do not publish this branch as complete yet.
+- The wider dashboard redesign and the ten quality improvements are being developed and tested incrementally; this entry does not claim those remaining items are complete.
+
 ## v1.7.1 — Updater safety hotfix
 
 - Existing v1.7.0 installations migrate their updater configuration to require explicit approval before installing updates.
