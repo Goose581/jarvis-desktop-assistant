@@ -1,4 +1,5 @@
 {
   "github_repo": "Goose581/jarvis-desktop-assistant",
-  "auto_install": true
+  "auto_install": false,
+  "approval_prompt_migrated": true
 }
