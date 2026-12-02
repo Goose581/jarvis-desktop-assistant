@@ -1,5 +1,10 @@
 ## v1.8.0 — GUI refresh, reliability improvements and expanded alarm sounds
 
+- Added a keyboard-first command palette on Ctrl+K for searching and launching common J.A.R.V.I.S. actions.
+- Added a dedicated Quick Notes manager backed by the existing per-user snippet store; notes can be created, edited, searched by name in the list, and deleted locally.
+- Added a dedicated Reminders manager to create, review, dismiss and delete reminders; alerts are checked while J.A.R.V.I.S. is running.
+- Added pin/unpin controls to conversation history, preserving pinned state across saves and sorting pinned sessions first.
+- Expanded conversation export to portable, versioned JSON, and improved Markdown exports with headings and export timestamps; existing TXT export remains supported.
 - Time/date questions are answered locally from the Windows system clock, including seconds, weekday, calendar date and local timezone abbreviation; Ollama is not asked to estimate these facts.
 - Expanded deterministic date/time question recognition to cover weekday and date phrasing.
 - Added CSV insights (headers, row/column counts, empty cells and duplicate rows).
