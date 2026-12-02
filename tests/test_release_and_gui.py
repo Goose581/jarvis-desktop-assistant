@@ -11,6 +11,56 @@ from JARVIS_GUI import JarvisApp
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
+class UpdaterApprovalMigrationTests(unittest.TestCase):
+    def test_legacy_v170_config_is_migrated_and_persisted(self):
+        import json
+        import launcher
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            config_path = root / "update_config.json"
+            config_path.write_text(
+                '{"github_repo":"Goose581/jarvis-desktop-assistant","auto_install":true}',
+                encoding="utf-8",
+            )
+            config = launcher.load_config(root)
+            self.assertFalse(config["auto_install"])
+            self.assertTrue(config["approval_prompt_migrated"])
+            saved = json.loads(config_path.read_text(encoding="utf-8"))
+            self.assertFalse(saved["auto_install"])
+            self.assertTrue(saved["approval_prompt_migrated"])
+            self.assertFalse(launcher.auto_install_enabled(config))
+
+    def test_migration_is_one_time_and_preserves_later_user_choice(self):
+        import launcher
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            config_path = root / "update_config.json"
+            config_path.write_text(
+                '{"github_repo":"Goose581/jarvis-desktop-assistant",'
+                '"auto_install":true,"approval_prompt_migrated":true}',
+                encoding="utf-8",
+            )
+            config = launcher.load_config(root)
+            self.assertTrue(config["auto_install"])
+            self.assertTrue(launcher.auto_install_enabled(config))
+
+    def test_migration_write_failure_still_disables_auto_install_in_memory(self):
+        import launcher
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "update_config.json").write_text(
+                '{"github_repo":"Goose581/jarvis-desktop-assistant","auto_install":true}',
+                encoding="utf-8",
+            )
+            with patch("launcher.os.replace", side_effect=OSError("read-only")):
+                config = launcher.load_config(root)
+            self.assertFalse(config["auto_install"])
+            self.assertFalse(launcher.auto_install_enabled(config))
+
+
 class ReleaseMetadataTests(unittest.TestCase):
     def test_release_versions_stay_in_sync(self):
         version = jarvis.APP_VERSION
