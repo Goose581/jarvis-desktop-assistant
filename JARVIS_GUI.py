@@ -47,6 +47,43 @@ MAX_DISPLAY_MESSAGES = 120
 MAX_TRANSCRIPT_MESSAGES = 2000
 MAX_EVENTS_PER_TICK = 100
 
+MAX_SAVED_DRAFT_BYTES = 24 * 1024
+
+
+def _load_composer_draft(path: Path, *, max_length: int = 5000) -> str:
+    """Load a bounded local unsent draft; malformed or oversized files are ignored."""
+    try:
+        if path.stat().st_size > MAX_SAVED_DRAFT_BYTES:
+            raise ValueError("Saved draft exceeds the allowed size.")
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        draft = payload.get("draft", "") if isinstance(payload, dict) else ""
+        return draft[:max_length] if isinstance(draft, str) else ""
+    except FileNotFoundError:
+        return ""
+    except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
+        assistant.log_error("A saved chat draft could not be restored.", error)
+        return ""
+
+
+def _store_composer_draft(path: Path, draft: str, *, max_length: int = 5000) -> bool:
+    """Atomically persist a bounded unsent draft in the per-user data directory."""
+    try:
+        cleaned = str(draft)[:max_length]
+        if not cleaned.strip():
+            path.unlink(missing_ok=True)
+            return True
+        encoded = json.dumps({"draft": cleaned}, ensure_ascii=False)
+        if len(encoded.encode("utf-8")) > MAX_SAVED_DRAFT_BYTES:
+            raise ValueError("Chat draft exceeds the allowed storage size.")
+        temporary = path.with_name(path.name + ".tmp")
+        temporary.write_text(encoded, encoding="utf-8")
+        temporary.replace(path)
+        return True
+    except (OSError, TypeError, ValueError) as error:
+        assistant.log_error("The unsent chat draft could not be saved.", error)
+        return False
+
+
 def _read_windows_system_telemetry() -> dict[str, str]:
     """Read live CPU, memory and disk figures; unavailable data stays explicit."""
     result = {"cpu": "Unavailable", "memory": "Unavailable", "disk": "Unavailable"}
@@ -278,6 +315,7 @@ class JarvisApp:
         self.message_body_labels: list[tk.Label] = []
         self.workspace_window: tk.Toplevel | None = None
         self._notified_reminder_ids: set[str] = set()
+        self._draft_save_job: str | None = None
         settings = assistant.load_settings()
 
         self.root.title(f"{assistant.APP_NAME} — Desktop Assistant")
@@ -302,6 +340,7 @@ class JarvisApp:
         assistant.ui_message_callback = self.queue_assistant_message
 
         self._restore_latest_conversation()
+        self._restore_composer_draft()
         if not self.transcript:
             self.add_message(
                 "assistant",
@@ -1037,6 +1076,48 @@ class JarvisApp:
             self.input.configure(height=max(2, min(6, lines)))
         except (tk.TclError, ValueError):
             pass
+        self._schedule_composer_draft_save()
+
+    def _composer_draft_path(self) -> Path:
+        return assistant.user_data_dir() / "chat_draft.json"
+
+    def _restore_composer_draft(self) -> None:
+        """Restore text that was being composed but never sent."""
+        draft = _load_composer_draft(self._composer_draft_path(), max_length=assistant.MAX_INPUT_LENGTH)
+        if not draft:
+            return
+        try:
+            self.input.delete("1.0", "end")
+            self.input.insert("1.0", draft)
+            self.input.configure(fg=TEXT, height=max(2, min(6, draft.count("\\n") + 1)))
+            self.status_label.configure(text="Recovered your unsent draft · review it before sending", fg=ACCENT)
+        except tk.TclError as error:
+            assistant.log_error("The saved chat draft could not be placed in the composer.", error)
+
+    def _schedule_composer_draft_save(self) -> None:
+        """Debounce local draft writes while the user types."""
+        if self.closing:
+            return
+        try:
+            if self._draft_save_job is not None:
+                self.root.after_cancel(self._draft_save_job)
+            self._draft_save_job = self.root.after(650, self._save_composer_draft)
+        except tk.TclError:
+            self._draft_save_job = None
+
+    def _save_composer_draft(self) -> None:
+        self._draft_save_job = None
+        if self.closing or not hasattr(self, "input"):
+            return
+        try:
+            draft = self.input.get("1.0", "end-1c")
+            if draft == "Ask J.A.R.V.I.S. anything…":
+                draft = ""
+            _store_composer_draft(
+                self._composer_draft_path(), draft, max_length=assistant.MAX_INPUT_LENGTH,
+            )
+        except tk.TclError as error:
+            assistant.log_error("The current chat draft could not be read for saving.", error)
 
     def _on_enter(self, event: tk.Event):
         if event.state & 0x0001:  # Shift+Enter inserts a newline.
@@ -1292,6 +1373,15 @@ class JarvisApp:
         self.last_user_message = user_text
         self.input.delete("1.0", "end")
         self.input.configure(fg=TEXT, height=3)
+        if self._draft_save_job is not None:
+            try:
+                self.root.after_cancel(self._draft_save_job)
+            except tk.TclError:
+                pass
+            self._draft_save_job = None
+        _store_composer_draft(
+            self._composer_draft_path(), "", max_length=assistant.MAX_INPUT_LENGTH,
+        )
         self.add_message("user", user_text)
         if user_text.lower() in {"exit", "quit", "shutdown", "goodbye"}:
             self.add_message("assistant", "Shutting down. Goodbye.")
@@ -2385,6 +2475,14 @@ class JarvisApp:
             assistant.log_error("Could not save the desktop window size.", error)
         if hasattr(self, "transcript"):
             self._save_conversation()
+        if hasattr(self, "input"):
+            self._save_composer_draft()
+        if self._draft_save_job is not None:
+            try:
+                self.root.after_cancel(self._draft_save_job)
+            except tk.TclError:
+                pass
+            self._draft_save_job = None
         self.closing = True
         assistant.ui_message_callback = None
         try:
