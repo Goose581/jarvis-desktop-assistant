@@ -2077,7 +2077,6 @@ class JarvisApp:
         cards_frame = tk.Frame(canvas, bg=BG)
         card_window = canvas.create_window((0, 0), window=cards_frame, anchor="nw")
         cards_frame.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.bind("<Configure>", lambda event: canvas.itemconfigure(card_window, width=event.width))
         canvas.bind_all("<MouseWheel>", self._on_mousewheel)
 
         def draw_cards(*_args) -> None:
@@ -2096,8 +2095,11 @@ class JarvisApp:
                          bg=BG, fg=MUTED, font=("Segoe UI", 11)).pack(pady=40)
                 self._apply_theme_tree(cards_frame, THEMES[self.theme_name])
                 return
+            available_width = max(360, canvas.winfo_width())
+            columns = 1 if available_width < 820 else 2
+            card_wrap = max(240, (available_width // columns) - 64)
             for index, item in enumerate(matches):
-                row, col = divmod(index, 2)
+                row, col = divmod(index, columns)
                 card = tk.Frame(cards_frame, bg=PANEL, highlightbackground=BORDER,
                                 highlightthickness=1, padx=16, pady=14)
                 card.grid(row=row, column=col, sticky="nsew", padx=7, pady=7)
@@ -2110,7 +2112,7 @@ class JarvisApp:
                          fg=ACCENT, font=("Segoe UI", 7, "bold"), padx=6, pady=3).pack(side="right")
                 tk.Label(card, text=item["description"], bg=PANEL, fg=MUTED,
                          font=("Segoe UI", 9), justify="left", anchor="w",
-                         wraplength=390, height=2).pack(fill="x", pady=(9, 12))
+                         wraplength=card_wrap, height=2).pack(fill="x", pady=(9, 12))
                 action_row = tk.Frame(card, bg=PANEL)
                 action_row.pack(fill="x")
                 tk.Button(action_row, text="Use example  →",
@@ -2125,6 +2127,11 @@ class JarvisApp:
                           padx=10, pady=7, cursor="hand2").pack(side="left", padx=(8, 0))
             self._apply_theme_tree(cards_frame, THEMES[self.theme_name])
 
+        def resize_workspace(event: tk.Event) -> None:
+            canvas.itemconfigure(card_window, width=event.width)
+            draw_cards()
+
+        canvas.bind("<Configure>", resize_workspace)
         self.workspace_search.trace_add("write", draw_cards)
         category_var.trace_add("write", draw_cards)
         draw_cards()
