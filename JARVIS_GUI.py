@@ -316,6 +316,7 @@ class JarvisApp:
         self.workspace_window: tk.Toplevel | None = None
         self._notified_reminder_ids: set[str] = set()
         self._draft_save_job: str | None = None
+        self._telemetry_refreshing = False
         settings = assistant.load_settings()
 
         self.root.title(f"{assistant.APP_NAME} — Desktop Assistant")
@@ -747,6 +748,14 @@ class JarvisApp:
             snapshot, "VOICE SETTING", "Enabled" if self.voice_var.get() else "Disabled",
             SUCCESS if self.voice_var.get() else MUTED,
         )
+        self.telemetry_refresh_button = tk.Button(
+            snapshot, text="↻  Refresh readings",
+            command=lambda: self._refresh_system_telemetry(schedule_next=False),
+            bg=PANEL_LIGHT, fg=TEXT, activebackground=BORDER, activeforeground=ACCENT,
+            relief="flat", bd=0, font=("Segoe UI", 8, "bold"), cursor="hand2",
+            padx=9, pady=6,
+        )
+        self.telemetry_refresh_button.pack(fill="x", padx=9, pady=(6, 9))
         tk.Label(rail, text="Live figures are read from Windows. Unavailable values are never estimated.",
                  bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=205, justify="left").pack(anchor="w", pady=(8, 0))
         tk.Label(rail, text="Tip: press Ctrl + K to open the Workspace.", bg=BG, fg=MUTED,
@@ -1270,6 +1279,11 @@ class JarvisApp:
                     self.send_button.configure(state="normal", text="Send  ➤")
                     self.status_label.configure(text="Enter to send  •  Shift + Enter for a new line", fg=MUTED)
                 elif kind == "system_telemetry":
+                    self._telemetry_refreshing = False
+                    try:
+                        self.telemetry_refresh_button.configure(state="normal", text="↻  Refresh readings")
+                    except tk.TclError:
+                        pass
                     values = payload if isinstance(payload, dict) else {}
                     self.system_telemetry = {
                         "cpu": str(values.get("cpu", "Unavailable")),
@@ -2170,10 +2184,23 @@ class JarvisApp:
         refresh_models()
         dialog.bind("<Return>", lambda _event: save_and_close())
 
-    def _refresh_system_telemetry(self) -> None:
+    def _refresh_system_telemetry(self, *, schedule_next: bool = True) -> None:
         """Refresh live hardware figures on a worker so the UI remains responsive."""
         if self.closing:
             return
+        if schedule_next:
+            try:
+                self.root.after(5000, self._refresh_system_telemetry)
+            except tk.TclError:
+                self.closing = True
+                return
+        if self._telemetry_refreshing:
+            return
+        self._telemetry_refreshing = True
+        try:
+            self.telemetry_refresh_button.configure(state="disabled", text="Refreshing…")
+        except tk.TclError:
+            pass
 
         def worker() -> None:
             values = _read_windows_system_telemetry()
@@ -2187,10 +2214,6 @@ class JarvisApp:
             self.events.put(("system_telemetry", {
                 "cpu": "Unavailable", "memory": "Unavailable", "disk": "Unavailable",
             }))
-        try:
-            self.root.after(5000, self._refresh_system_telemetry)
-        except tk.TclError:
-            self.closing = True
 
     def _start_connection_check(self) -> None:
         if self.closing:
