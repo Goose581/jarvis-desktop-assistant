@@ -81,9 +81,9 @@ def load_config(root: Path) -> dict:
         config["approval_prompt_migrated"] = True
         temporary = config_path.with_name(config_path.name + ".tmp")
         try:
-            with temporary.open("w", encoding="utf-8", newline="\\n") as handle:
+            with temporary.open("w", encoding="utf-8", newline="\n") as handle:
                 json.dump(config, handle, indent=2)
-                handle.write("\\n")
+                handle.write("\n")
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(temporary, config_path)
