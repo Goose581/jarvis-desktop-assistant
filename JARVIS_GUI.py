@@ -612,7 +612,7 @@ class JarvisApp:
         tk.Label(title_stack, text="PERSONAL AI  /  HOME", bg=BG, fg=ACCENT,
                  font=("Segoe UI", 8, "bold")).pack(anchor="w")
         tk.Label(title_stack, text="Command Centre", bg=BG, fg=TEXT,
-                 font=("Segoe UI", 22, "bold")).pack(anchor="w", pady=(1, 0))
+                 font=("Segoe UI", 21, "bold")).pack(anchor="w", pady=(1, 0))
         tk.Label(title_stack, text="Your local assistant, tools and ideas — all in one place.",
                  bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=260, justify="left").pack(anchor="w", pady=(1, 0))
 
@@ -788,7 +788,7 @@ class JarvisApp:
                  font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(13, 6))
         snapshot = tk.Frame(rail, bg=BG, highlightthickness=0)
         snapshot.pack(fill="x")
-        tk.Label(snapshot, text="LIVE SYSTEM TELEMETRY", bg=BG, fg=ACCENT,
+        tk.Label(snapshot, text="LIVE SYSTEM", bg=BG, fg=ACCENT,
                  font=("Segoe UI", 7, "bold")).pack(anchor="w", padx=10, pady=(9, 3))
         self.snapshot_cpu_value = self._snapshot_line(snapshot, "CPU USAGE", "Reading…", TEXT)
         self.snapshot_memory_value = self._snapshot_line(snapshot, "MEMORY", "Reading…", TEXT)
@@ -815,7 +815,7 @@ class JarvisApp:
         self.telemetry_refresh_button.pack(fill="x", padx=9, pady=(6, 9))
         tk.Label(
             rail,
-            text="Live figures come from Windows; unavailable values are never estimated. Press Ctrl + K for the command palette.",
+            text="Live Windows readings · Ctrl + K for commands",
             bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=205, justify="left",
         ).pack(anchor="w", pady=(8, 0))
 
@@ -1124,24 +1124,31 @@ class JarvisApp:
 
     @staticmethod
     def _snapshot_line(parent: tk.Widget, label: str, value: str, value_color: str) -> tk.Label:
+        """Render telemetry as a compact, open row instead of a stack of mini-cards."""
         row = tk.Frame(parent, bg=BG)
-        row.pack(fill="x", padx=10, pady=3)
-        tk.Label(row, text=label, bg=BG, fg="#6F93AC", font=("Segoe UI", 7, "bold")).pack(anchor="w")
-        value_label = tk.Label(row, text=value, bg=BG, fg=value_color,
-                               font=("Segoe UI", 8, "bold"), wraplength=205, justify="left")
-        value_label.pack(anchor="w", pady=(1, 0))
+        row.pack(fill="x", padx=8, pady=4)
+        tk.Label(
+            row, text=label, bg=BG, fg="#6F93AC",
+            font=("Segoe UI", 7, "bold"), anchor="w",
+        ).pack(side="left", fill="x", expand=True)
+        value_label = tk.Label(
+            row, text=value, bg=BG, fg=value_color,
+            font=("Segoe UI", 8, "bold"), wraplength=132,
+            justify="right", anchor="e",
+        )
+        value_label.pack(side="right", padx=(5, 0))
         return value_label
 
     def _sidebar_button(self, parent: tk.Widget, text: str, command, primary: bool = False, compact: bool = False) -> None:
         button = tk.Button(
             parent, text=text, command=command, anchor="w",
-            bg=ACCENT_DARK if primary else BG,
+            bg="#0C2B40" if primary else BG,
             fg=ACCENT if primary else MUTED,
             activebackground=PANEL, activeforeground=TEXT,
             font=("Segoe UI", 9, "bold" if primary else "normal"),
             relief="flat", bd=0, padx=12, pady=8 if compact else 10,
-            cursor="hand2", highlightthickness=1 if primary else 0,
-            highlightbackground=ACCENT_DARK if primary else BG,
+            cursor="hand2", highlightthickness=0,
+            highlightbackground=BG,
         )
         button.pack(fill="x", padx=12 if compact else 14, pady=3 if compact else 2)
 
