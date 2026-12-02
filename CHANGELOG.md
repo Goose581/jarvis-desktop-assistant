@@ -12,6 +12,7 @@
 - Reorganise Assistant Settings into Appearance, AI & model, and Timer & sound tabs, with theme-aware tab styling.
 - Make the dashboard responsive: the secondary quick-action rail collapses on narrower windows, and Windows DPI awareness is enabled before Tkinter starts.
 - Add one-click retry for the last user request and a Ctrl+H shortcut for conversation history.
+- Add a Diagnostics panel with a copyable system summary and direct access to the local log; conversation content is excluded from the summary.
 - Improve text pasting by verifying the clipboard before pasting, retrying one transient mismatch, and restoring the previous clipboard only when the user has not changed it during the countdown.
 - Stop the previous audio backend before switching WAV/MP3 previews, and stop only the backend that actually owns the current playback stream.
 - Add regression tests for conversation restore/storage limits, responsive layout, tabbed settings, retry controls, clipboard safety and WAV/MP3 backend switching.
