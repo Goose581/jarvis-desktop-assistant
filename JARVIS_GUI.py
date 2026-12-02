@@ -228,7 +228,7 @@ class JarvisApp:
         except (OSError, tk.TclError):
             pass
         self.root.geometry(settings.get("window_geometry", "1360x860"))
-        self.root.minsize(1080, 700)
+        self.root.minsize(960, 640)
         self.root.configure(bg=BG)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self.root.report_callback_exception = self._report_tk_exception
