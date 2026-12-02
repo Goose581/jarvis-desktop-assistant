@@ -714,18 +714,25 @@ class JarvisApp:
             ("▤", "My notes", "Open my notes", "#173A57", "#87C7F6"),
             ("◷", "One-minute timer", "Set a timer for 1 minute", "#153D50", "#64E6D9"),
         ]
-        for icon, label, command, tile_bg, icon_fg in quick_tiles:
-            tile = tk.Frame(rail, bg="#0D233A", highlightbackground="#1A3F5B", highlightthickness=1)
-            tile.pack(fill="x", pady=3)
+        quick_grid = tk.Frame(rail, bg=BG)
+        quick_grid.pack(fill="x")
+        quick_grid.grid_columnconfigure(0, weight=1, uniform="quick-tools")
+        quick_grid.grid_columnconfigure(1, weight=1, uniform="quick-tools")
+        for index, (icon, label, command, tile_bg, icon_fg) in enumerate(quick_tiles):
+            row_index, column_index = divmod(index, 2)
+            tile = tk.Frame(quick_grid, bg="#0D233A", highlightbackground="#1A3F5B", highlightthickness=1)
+            tile.grid(row=row_index, column=column_index, sticky="ew",
+                      padx=(0, 4) if column_index == 0 else (4, 0), pady=3)
             row = tk.Frame(tile, bg="#0D233A")
-            row.pack(fill="x", padx=9, pady=6)
+            row.pack(fill="x", padx=5, pady=5)
             icon_badge = tk.Label(row, text=icon, bg=tile_bg, fg=icon_fg,
-                                  font=("Segoe UI", 12, "bold"), width=2, pady=3)
-            icon_badge.pack(side="left", padx=(0, 8))
+                                  font=("Segoe UI", 10, "bold"), width=2, pady=2)
+            icon_badge.pack(side="left", padx=(0, 4))
             tk.Button(row, text=label, command=lambda value=command: self.use_quick_action(value),
                       bg="#0D233A", fg=TEXT, activebackground="#153A56", activeforeground=ACCENT,
                       relief="flat", bd=0, highlightthickness=0,
-                      font=("Segoe UI", 9, "bold"), anchor="w", cursor="hand2").pack(side="left", fill="x", expand=True)
+                      font=("Segoe UI", 8, "bold"), anchor="w", wraplength=76,
+                      cursor="hand2").pack(side="left", fill="x", expand=True)
 
         tk.Label(rail, text="SYSTEM SNAPSHOT", bg=BG, fg=MUTED,
                  font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(13, 6))
@@ -756,10 +763,11 @@ class JarvisApp:
             padx=9, pady=6,
         )
         self.telemetry_refresh_button.pack(fill="x", padx=9, pady=(6, 9))
-        tk.Label(rail, text="Live figures are read from Windows. Unavailable values are never estimated.",
-                 bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=205, justify="left").pack(anchor="w", pady=(8, 0))
-        tk.Label(rail, text="Tip: press Ctrl + K to open the Workspace.", bg=BG, fg=MUTED,
-                 font=("Segoe UI", 8), wraplength=205, justify="left").pack(anchor="w", pady=(8, 0))
+        tk.Label(
+            rail,
+            text="Live figures come from Windows; unavailable values are never estimated. Tip: press Ctrl + K to open the Workspace.",
+            bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=205, justify="left",
+        ).pack(anchor="w", pady=(8, 0))
 
         # Floating-style composer dock.
         composer_outer = tk.Frame(main, bg=BG)
@@ -1045,11 +1053,11 @@ class JarvisApp:
     @staticmethod
     def _snapshot_line(parent: tk.Widget, label: str, value: str, value_color: str) -> tk.Label:
         row = tk.Frame(parent, bg="#0D233A")
-        row.pack(fill="x", padx=11, pady=6)
+        row.pack(fill="x", padx=10, pady=3)
         tk.Label(row, text=label, bg="#0D233A", fg="#6F93AC", font=("Segoe UI", 7, "bold")).pack(anchor="w")
         value_label = tk.Label(row, text=value, bg="#0D233A", fg=value_color,
-                               font=("Segoe UI", 9, "bold"), wraplength=185, justify="left")
-        value_label.pack(anchor="w", pady=(2, 0))
+                               font=("Segoe UI", 8, "bold"), wraplength=185, justify="left")
+        value_label.pack(anchor="w", pady=(1, 0))
         return value_label
 
     def _sidebar_button(self, parent: tk.Widget, text: str, command, primary: bool = False, compact: bool = False) -> None:
