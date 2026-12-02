@@ -325,6 +325,66 @@ class SpotifyGuiTests(unittest.TestCase):
         self.assertIn("control Spotify playback", gui.SYSTEM_PROMPT)
 
 
+class ConversationHistoryTests(unittest.TestCase):
+    def _app(self):
+        app = JarvisApp.__new__(JarvisApp)
+        app.conversation_id = "session-one"
+        app.saved_conversations = []
+        app._loading_conversation = False
+        app.transcript = [("assistant", "Welcome"), ("user", "Hello JARVIS")]
+        app.history = [
+            {"role": "system", "content": "system prompt"},
+            {"role": "user", "content": "Hello JARVIS"},
+            {"role": "assistant", "content": "Hello there"},
+        ]
+        return app
+
+    def test_conversation_is_saved_under_user_data_and_restored(self):
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            app = self._app()
+            with patch.object(jarvis, "user_data_dir", return_value=Path(directory)):
+                app._save_conversation()
+                stored = json.loads((Path(directory) / "conversations.json").read_text(encoding="utf-8"))
+                self.assertEqual(stored["conversations"][0]["title"], "Hello JARVIS")
+                restored = JarvisApp.__new__(JarvisApp)
+                restored.saved_conversations = []
+                restored.transcript = []
+                restored.history = [{"role": "system", "content": "system prompt"}]
+                restored._loading_conversation = False
+                restored.add_message = Mock(side_effect=lambda role, message: restored.transcript.append((role, message)))
+                restored._restore_latest_conversation()
+                self.assertEqual(restored.conversation_id, "session-one")
+                self.assertEqual(restored.transcript, app.transcript)
+                self.assertEqual(restored.history[-1]["content"], "Hello there")
+
+    def test_conversation_store_is_bounded_to_25_sessions(self):
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            app = self._app()
+            app.saved_conversations = [{"id": str(index), "transcript": [], "history": []} for index in range(25)]
+            with patch.object(jarvis, "user_data_dir", return_value=Path(directory)):
+                app._save_conversation()
+                stored = json.loads((Path(directory) / "conversations.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(stored["conversations"]), 25)
+            self.assertEqual(stored["conversations"][-1]["id"], "session-one")
+
+    def test_restore_does_not_rewrite_history_while_rendering(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = self._app()
+            app._loading_conversation = True
+            with patch.object(jarvis, "user_data_dir", return_value=Path(directory)):
+                app._save_conversation()
+            self.assertFalse((Path(directory) / "conversations.json").exists())
+
+    def test_history_browser_is_exposed_in_navigation_and_chat_toolbar(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn("def open_conversation_history", source)
+        self.assertIn('"◷   Conversation history", self.open_conversation_history', source)
+        self.assertIn('text="History", command=self.open_conversation_history', source)
+        self.assertIn('"conversations.json"', source)
+
+
 class V180BrandingRegressionTests(unittest.TestCase):
     def test_main_gui_uses_generated_jarvis_logo_asset(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
