@@ -319,6 +319,16 @@ class JarvisApp:
                 background=[("selected", palette["PANEL"])],
                 foreground=[("selected", palette["ACCENT"])],
             )
+            style.configure("Jarvis.TNotebook", background=palette["BG"], borderwidth=0)
+            style.configure(
+                "Jarvis.TNotebook.Tab", padding=(14, 9), background=palette["PANEL_LIGHT"],
+                foreground=palette["TEXT"], borderwidth=0, font=("Segoe UI", 9, "bold"),
+            )
+            style.map(
+                "Jarvis.TNotebook.Tab",
+                background=[("selected", palette["PANEL"])],
+                foreground=[("selected", palette["ACCENT"])],
+            )
             style.configure(
                 "Jarvis.TCombobox", fieldbackground=palette["PANEL_LIGHT"],
                 background=palette["PANEL_LIGHT"], foreground=palette["TEXT"],
