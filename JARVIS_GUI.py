@@ -564,19 +564,6 @@ class JarvisApp:
         self._sidebar_button(sidebar, "⌘   Command palette  Ctrl+K", self.open_command_palette)
         self._sidebar_button(sidebar, "⇧   Export conversation", self.export_chat)
 
-        self._section_label(sidebar, "QUICK LAUNCH", top=24)
-        quick_actions = [
-            ("◷", "Check the time", "What time is it?"),
-            ("∑", "BIDMAS calculator", "Calculate 12 + 2 × 3"),
-            ("⌕", "Search the web", "Search the web for Python tutorials"),
-            ("▤", "Open my notes", "Open my notes"),
-            ("◉", "Set a timer", "Set a timer for 1 minute"),
-            ("♫", "Spotify controls", "__spotify_controls__"),
-        ]
-        for symbol, label, command in quick_actions:
-            callback = self.open_spotify_controls if command == "__spotify_controls__" else (lambda value=command: self.use_quick_action(value))
-            self._quick_action_button(sidebar, symbol, label, callback)
-
         # Pinned model / local status card at the bottom of the rail.
         bottom = tk.Frame(sidebar, bg=BG)
         bottom.pack(side="bottom", fill="x", padx=15, pady=16)
@@ -763,6 +750,8 @@ class JarvisApp:
             ("⌕", "Web search", "Search the web for AI news", "#103C4A", ACCENT),
             ("▤", "My notes", "Open my notes", "#173A57", "#87C7F6"),
             ("◷", "One-minute timer", "Set a timer for 1 minute", "#153D50", "#64E6D9"),
+            ("◴", "Check the time", "What time is it?", "#163C67", "#69B6FF"),
+            ("♫", "Spotify controls", "__spotify_controls__", "#103C4A", ACCENT),
         ]
         quick_grid = tk.Frame(rail, bg=BG)
         quick_grid.pack(fill="x")
@@ -778,7 +767,8 @@ class JarvisApp:
             icon_badge = tk.Label(row, text=icon, bg=tile_bg, fg=icon_fg,
                                   font=("Segoe UI", 10, "bold"), width=2, pady=2)
             icon_badge.pack(side="left", padx=(0, 4))
-            tk.Button(row, text=label, command=lambda value=command: self.use_quick_action(value),
+            callback = self.open_spotify_controls if command == "__spotify_controls__" else (lambda value=command: self.use_quick_action(value))
+            tk.Button(row, text=label, command=callback,
                       bg=BG, fg=TEXT, activebackground=PANEL, activeforeground=ACCENT,
                       relief="flat", bd=0, highlightthickness=0,
                       font=("Segoe UI", 8, "bold"), anchor="w", wraplength=76,
