@@ -1899,6 +1899,11 @@ class JarvisApp:
         window.transient(self.root)
         tk.Label(window, text="QUICK NOTES  ·  STORED LOCALLY", bg=BG, fg=ACCENT,
                  font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=18, pady=(16, 8))
+        search_var = tk.StringVar()
+        search_entry = tk.Entry(window, textvariable=search_var, bg=PANEL_LIGHT, fg=TEXT,
+                                insertbackground=TEXT, relief="flat", font=("Segoe UI", 9))
+        search_entry.pack(fill="x", padx=18, pady=(0, 10), ipady=5)
+        search_entry.insert(0, "")
         body = tk.Frame(window, bg=BG)
         body.pack(fill="both", expand=True, padx=18, pady=(0, 12))
         body.grid_columnconfigure(1, weight=1)
@@ -1910,6 +1915,7 @@ class JarvisApp:
                          wrap="word", relief="flat", font=("Segoe UI", 10), padx=10, pady=10)
         editor.grid(row=0, column=1, sticky="nsew")
         name_var = tk.StringVar()
+        tk.Label(window, text="NOTE TITLE", bg=BG, fg=MUTED, font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=18, pady=(0, 4))
         name_entry = tk.Entry(window, textvariable=name_var, bg=PANEL_LIGHT, fg=TEXT,
                               insertbackground=TEXT, relief="flat", font=("Segoe UI", 10))
         name_entry.pack(fill="x", padx=18, pady=(0, 10), ipady=5)
@@ -1925,7 +1931,9 @@ class JarvisApp:
             editor.insert("1.0", str(item.get("content", "")))
 
         def refresh(select_name: str | None = None) -> None:
-            records[:] = sorted(manager.list(), key=lambda item: str(item.get("name", "")).casefold())
+            needle = search_var.get().strip().casefold()
+            all_records = sorted(manager.list(), key=lambda item: str(item.get("name", "")).casefold())
+            records[:] = [item for item in all_records if not needle or needle in str(item.get("name", "")).casefold() or needle in str(item.get("content", "")).casefold()]
             listing.delete(0, "end")
             for item in records:
                 listing.insert("end", str(item.get("name", "Untitled")))
@@ -1953,6 +1961,7 @@ class JarvisApp:
                 status.configure(text="Note deleted.", fg=ACCENT)
 
         listing.bind("<<ListboxSelect>>", load_selected)
+        search_var.trace_add("write", lambda *_args: refresh())
         actions = tk.Frame(window, bg=BG)
         actions.pack(fill="x", padx=18, pady=(0, 6))
         tk.Button(actions, text="New note", command=lambda: (name_var.set(""), editor.delete("1.0", "end"), name_entry.focus_set()),
@@ -2044,7 +2053,7 @@ class JarvisApp:
             return
         destination = filedialog.asksaveasfilename(
             title="Export J.A.R.V.I.S. conversation",
-            defaultextension=".txt",
+            defaultextension=".md",
             filetypes=[("Markdown files", "*.md"), ("Text files", "*.txt"), ("JSON conversation", "*.json")],
             initialfile="jarvis_conversation.md",
         )
