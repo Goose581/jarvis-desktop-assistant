@@ -308,6 +308,16 @@ class JarvisApp:
         try:
             self.root.configure(bg=palette["BG"])
             style = ttk.Style(self.root)
+            style.configure("Jarvis.TNotebook", background=palette["BG"], borderwidth=0)
+            style.configure(
+                "Jarvis.TNotebook.Tab", padding=(14, 9), background=palette["PANEL_LIGHT"],
+                foreground=palette["TEXT"], borderwidth=0, font=("Segoe UI", 9, "bold"),
+            )
+            style.map(
+                "Jarvis.TNotebook.Tab",
+                background=[("selected", palette["PANEL"])],
+                foreground=[("selected", palette["ACCENT"])],
+            )
             style.configure(
                 "Jarvis.TCombobox", fieldbackground=palette["PANEL_LIGHT"],
                 background=palette["PANEL_LIGHT"], foreground=palette["TEXT"],
@@ -2069,7 +2079,21 @@ class JarvisApp:
             pass
 
 
+def _enable_windows_dpi_awareness() -> None:
+    """Ask Windows for sharper Tk scaling; safely fall back on older systems."""
+    try:
+        import ctypes
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except (AttributeError, OSError):
+            ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        # DPI APIs are Windows-only and must never block source-mode startup.
+        return
+
+
 def main() -> None:
+    _enable_windows_dpi_awareness()
     try:
         root = tk.Tk()
         JarvisApp(root)
