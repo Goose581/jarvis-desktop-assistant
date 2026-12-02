@@ -465,6 +465,31 @@ class V180AlarmSoundTests(unittest.TestCase):
                 timer.return_value.start.assert_called_once()
                 jarvis.stop_timer_sound()
 
+    def test_switching_from_wav_to_mp3_stops_previous_audio_backend(self):
+        import sys
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "alarm.mp3"
+            path.write_bytes(b"fake")
+            fake_winsound = Mock()
+            fake_winsound.PlaySound = Mock()
+            music = Mock()
+            music.get_length.return_value = 2.0
+            mixer = Mock()
+            mixer.get_init.return_value = True
+            mixer.music = music
+            fake_pygame = Mock()
+            fake_pygame.mixer = mixer
+            with patch.dict(sys.modules, {"winsound": fake_winsound, "pygame": fake_pygame}), \
+                 patch.object(jarvis, "_sound_playback_backend", "winsound"), \
+                 patch.object(jarvis, "_sound_playback_kind", "preview"), \
+                 patch.object(jarvis, "_sound_stop_timer", None), \
+                 patch.object(jarvis.threading, "Timer") as timer:
+                self.assertTrue(jarvis._play_alarm_file(path, 3.0, "preview"))
+                fake_winsound.PlaySound.assert_called_once_with(None, 0)
+                music.load.assert_called_once_with(str(path))
+                music.play.assert_called_once_with(loops=-1)
+                timer.return_value.start.assert_called_once()
+
     def test_builtin_sounds_cannot_be_removed(self):
         with self.assertRaises(ValueError):
             jarvis.remove_timer_alarm_sound("classic")
