@@ -190,9 +190,10 @@ class GuiVisualDesignTests(unittest.TestCase):
 
     def test_system_snapshot_exposes_live_model_context_and_ollama_state(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn('self.snapshot_model_value = self._snapshot_line(snapshot, "AI MODEL"', source)
-        self.assertIn('self.snapshot_context_value = self._snapshot_line(snapshot, "CONTEXT"', source)
-        self.assertIn('self.snapshot_ollama_value = self._snapshot_line(snapshot, "OLLAMA"', source)
+        self.assertIn('self.snapshot_model_value = self._snapshot_line(snapshot, "SELECTED MODEL"', source)
+        self.assertIn('self.snapshot_context_value = self._snapshot_line(snapshot, "CONTEXT WINDOW"', source)
+        self.assertIn('self.snapshot_ollama_value = self._snapshot_line(snapshot, "OLLAMA CONNECTION"', source)
+        self.assertIn('self.snapshot_voice_value = self._snapshot_line(', source)
         self.assertIn('"Connected · model ready" if ok', source)
         self.assertIn('self.snapshot_model_value.configure(text=chosen)', source)
 
