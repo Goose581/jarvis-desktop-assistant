@@ -1204,7 +1204,7 @@ class JarvisApp:
     def _diagnostics_text(self) -> str:
         settings = assistant.load_settings()
         log_path = assistant.user_data_dir() / "jarvis.log"
-        return "\\n".join((
+        return "\n".join((
             f"J.A.R.V.I.S. version: {assistant.APP_VERSION}",
             f"Operating system: {platform.platform()}",
             f"Python: {sys.version.split()[0]}",
