@@ -17,6 +17,7 @@
 - Retry the previous request from the chat toolbar. Text pasting verifies the clipboard and restores its previous contents only if you have not copied something else during the countdown.
 - Open Diagnostics from the chat toolbar to copy a system-only troubleshooting summary or open the local log file; chat messages are deliberately excluded.
 - Startup checks retry brief Ollama connection failures up to three times with a short back-off; a missing selected model is reported separately instead of being treated as an offline service.
+- The system snapshot updates with the selected model, context size and live Ollama connection state, including recovery retries.
 - WAV and MP3 playback stop the previous audio backend before switching, preventing overlapping previews.
 - The redesigned settings, responsive dashboard behaviour and reliability tools are implemented on this branch. The broader visual overhaul and final quality pass still need work and Windows CI validation; this is not a finished v1.8.0 release.
 - The existing Windows launcher automatically checks the latest GitHub Release at startup. When a newer release contains both the update ZIP and SHA-256 file, it downloads the package, verifies the checksum, stages it, swaps the app folder with rollback protection, and relaunches J.A.R.V.I.S. If checking/downloading fails, the installed version still starts. Settings and Ollama model data remain in the per-user data folders.
