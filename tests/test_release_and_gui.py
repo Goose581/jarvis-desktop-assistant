@@ -132,6 +132,19 @@ class GuiVisualDesignTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, source)
 
+    def test_dashboard_collapses_quick_rail_on_narrow_windows(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn("def _adapt_layout", source)
+        self.assertIn("self.root.winfo_width() < 1240", source)
+        self.assertIn("self.quick_rail.grid_remove()", source)
+        self.assertIn("self.chat_card.grid_configure(columnspan=2", source)
+
+    def test_windows_dpi_awareness_is_requested_before_tk_root_creation(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn("def _enable_windows_dpi_awareness", source)
+        main = source[source.index("def main() -> None:"):]
+        self.assertLess(main.index("_enable_windows_dpi_awareness()"), main.index("root = tk.Tk()"))
+
     def test_chat_messages_use_distinct_user_and_assistant_identity_styles(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn('"YOU  ·  MESSAGE"', source)
