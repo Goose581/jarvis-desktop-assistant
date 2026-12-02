@@ -288,6 +288,16 @@ class GuiVisualDesignTests(unittest.TestCase):
         self.assertIn("self.quick_rail.grid_remove()", source)
         self.assertIn("self.chat_card.grid_configure(columnspan=2", source)
 
+    def test_compact_chat_toolbar_moves_secondary_actions_into_more_menu(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn('self.chat_tools_more_button = tk.Menubutton(', source)
+        self.assertIn('self.chat_tools_menu.add_command(label="Diagnostics"', source)
+        self.assertIn('self.chat_tools_menu.add_command(label="Retry last request"', source)
+        self.assertIn('self.chat_tools_menu.add_command(label="Conversation history"', source)
+        self.assertIn('self.chat_tools_more_button.pack(side="left"', source)
+        self.assertIn('self.header_workspace_button.pack_forget()', source)
+        self.assertIn('self.compact_chat_buttons', source)
+
     def test_workspace_cards_reflow_for_narrow_windows(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         workspace_source = source[source.index("def open_workspace"):source.index("def _workspace_search_placeholder")]
