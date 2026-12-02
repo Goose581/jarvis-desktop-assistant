@@ -30,7 +30,7 @@ from pathlib import Path
 APP_EXE_NAME = "JARVIS.exe"
 RELEASE_ZIP_NAME = "JARVIS-Windows.zip"
 CHECKSUM_NAME = RELEASE_ZIP_NAME + ".sha256"
-USER_AGENT = "JARVIS-Windows-Updater/1.7.0"
+USER_AGENT = "JARVIS-Windows-Updater/1.7.1"
 MAX_DOWNLOAD_BYTES = 300 * 1024 * 1024
 MAX_ARCHIVE_FILES = 20000
 MAX_EXTRACTED_BYTES = 500 * 1024 * 1024
@@ -72,6 +72,25 @@ def load_config(root: Path) -> dict:
         config = json.load(handle)
     if not isinstance(config, dict):
         raise ValueError("update_config.json must contain a JSON object.")
+
+    # v1.7.0 shipped with auto_install enabled. Migrate existing installations
+    # once, before checking GitHub, and fail closed if persistence is unavailable.
+    if config.get("approval_prompt_migrated") is not True:
+        config["auto_install"] = False
+        config["approval_prompt_migrated"] = True
+        temporary = config_path.with_name(config_path.name + ".tmp")
+        try:
+            with temporary.open("w", encoding="utf-8", newline="\n") as handle:
+                json.dump(config, handle, indent=2)
+                handle.write("\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, config_path)
+            log("Migrated updater policy to require user approval before installing updates.")
+        except OSError as error:
+            temporary.unlink(missing_ok=True)
+            config["auto_install"] = False
+            log(f"Could not persist updater approval migration; automatic installation remains disabled: {error}")
     return config
 
 
