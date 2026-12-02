@@ -611,7 +611,10 @@ class JarvisApp:
             cursor="hand2", highlightthickness=0,
         )
         self.focus_button.pack(side="left", padx=(0, 7))
-        self._pill_button(header_actions, "✦  Workspace", self.open_workspace, fill=ACCENT_DARK, ink=ACCENT)
+        self.header_workspace_button = self._pill_button(
+            header_actions, "✦  Workspace", self.open_workspace,
+            fill=ACCENT_DARK, ink=ACCENT,
+        )
 
         # Wide hero strip, like a modern AI command dashboard.
         hero = tk.Frame(main, bg="#0C2947", highlightbackground="#1A5274", highlightthickness=1)
@@ -668,15 +671,34 @@ class JarvisApp:
         tk.Button(chat_tools, text="Export", command=self.export_chat, bg="#143451", fg=TEXT,
                   activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
                   font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left", padx=(0, 5))
-        tk.Button(chat_tools, text="Diagnostics", command=self.open_diagnostics, bg="#143451", fg=TEXT,
-                  activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
-                  font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left", padx=(0, 5))
-        tk.Button(chat_tools, text="Retry", command=self.retry_last_request, bg="#143451", fg=TEXT,
-                  activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
-                  font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left", padx=(0, 5))
-        tk.Button(chat_tools, text="History", command=self.open_conversation_history, bg="#143451", fg=TEXT,
-                  activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
-                  font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left", padx=(0, 5))
+        self.compact_chat_buttons = []
+        for label, command in (
+            ("Diagnostics", self.open_diagnostics),
+            ("Retry", self.retry_last_request),
+            ("History", self.open_conversation_history),
+        ):
+            button = tk.Button(
+                chat_tools, text=label, command=command, bg="#143451", fg=TEXT,
+                activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
+                font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2",
+            )
+            button.pack(side="left", padx=(0, 5))
+            self.compact_chat_buttons.append(button)
+        self.chat_tools_menu = tk.Menu(
+            chat_tools, tearoff=False, bg=PANEL, fg=TEXT,
+            activebackground=ACCENT_DARK, activeforeground=ACCENT,
+            borderwidth=0, relief="flat",
+        )
+        self.chat_tools_menu.add_command(label="Diagnostics", command=self.open_diagnostics)
+        self.chat_tools_menu.add_command(label="Retry last request", command=self.retry_last_request)
+        self.chat_tools_menu.add_command(label="Conversation history", command=self.open_conversation_history)
+        self.chat_tools_more_button = tk.Menubutton(
+            chat_tools, text="More  ▾", menu=self.chat_tools_menu,
+            bg="#143451", fg=TEXT, activebackground=BLUE_DARK,
+            activeforeground=ACCENT, relief="flat", bd=0,
+            font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2",
+        )
+        self.chat_tools_more_button.pack_forget()
         tk.Button(chat_tools, text="New chat", command=self.clear_chat, bg=ACCENT_DARK, fg=ACCENT,
                   activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
                   font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left")
@@ -814,7 +836,25 @@ class JarvisApp:
         if event is not None and event.widget is not self.root:
             return
         try:
-            collapse = self.focus_mode or self.root.winfo_width() < 1240
+            window_width = self.root.winfo_width()
+            compact = window_width < 1240
+            collapse = self.focus_mode or compact
+
+            # Keep the chat toolbar usable on compact windows: move secondary
+            # actions into a More menu rather than letting controls clip.
+            if compact:
+                for button in self.compact_chat_buttons:
+                    button.pack_forget()
+                self.chat_tools_more_button.pack(side="left", padx=(0, 5))
+                self.header_workspace_button.pack_forget()
+            else:
+                self.chat_tools_more_button.pack_forget()
+                for button in self.compact_chat_buttons:
+                    if not button.winfo_manager():
+                        button.pack(side="left", padx=(0, 5))
+                if not self.header_workspace_button.winfo_manager():
+                    self.header_workspace_button.pack(side="left")
+
             if self.focus_mode:
                 self.hero_panel.grid_remove()
             else:
@@ -1044,11 +1084,15 @@ class JarvisApp:
                            padx=3, pady=7, cursor="hand2")
         button.pack(side="left", fill="x", expand=True)
 
-    def _pill_button(self, parent: tk.Widget, text: str, command, fill: str = ACCENT, ink: str = "#06202C") -> None:
-        tk.Button(parent, text=text, command=command, bg=fill, fg=ink,
-                  activebackground="#72EFE3", activeforeground="#06202C",
-                  font=("Segoe UI", 9, "bold"), relief="flat", bd=0, highlightthickness=0,
-                  padx=13, pady=8, cursor="hand2").pack(side="left")
+    def _pill_button(self, parent: tk.Widget, text: str, command, fill: str = ACCENT, ink: str = "#06202C") -> tk.Button:
+        button = tk.Button(
+            parent, text=text, command=command, bg=fill, fg=ink,
+            activebackground="#72EFE3", activeforeground="#06202C",
+            font=("Segoe UI", 9, "bold"), relief="flat", bd=0,
+            highlightthickness=0, padx=13, pady=8, cursor="hand2",
+        )
+        button.pack(side="left")
+        return button
 
     @staticmethod
     def _snapshot_line(parent: tk.Widget, label: str, value: str, value_color: str) -> tk.Label:
