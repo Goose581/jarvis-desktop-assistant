@@ -742,6 +742,7 @@ class JarvisApp:
         self.snapshot_model_value = self._snapshot_line(snapshot, "SELECTED MODEL", assistant.get_model_name(), ACCENT)
         self.snapshot_context_value = self._snapshot_line(snapshot, "CONTEXT WINDOW", f"{assistant.get_num_ctx():,} tokens", TEXT)
         self.snapshot_ollama_value = self._snapshot_line(snapshot, "OLLAMA CONNECTION", "Checking…", MUTED)
+        self.snapshot_updated_value = self._snapshot_line(snapshot, "LAST UPDATED", "Waiting for first reading", MUTED)
         self.snapshot_voice_value = self._snapshot_line(
             snapshot, "VOICE SETTING", "Enabled" if self.voice_var.get() else "Disabled",
             SUCCESS if self.voice_var.get() else MUTED,
@@ -1272,6 +1273,10 @@ class JarvisApp:
                     self.snapshot_cpu_value.configure(text=self.system_telemetry["cpu"])
                     self.snapshot_memory_value.configure(text=self.system_telemetry["memory"])
                     self.snapshot_disk_value.configure(text=self.system_telemetry["disk"])
+                    self.system_telemetry_updated_at = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+                    self.snapshot_updated_value.configure(
+                        text=self.system_telemetry_updated_at.split(" ")[1],
+                    )
                     self.snapshot_timers_value.configure(
                         text=f"{assistant.get_active_timer_count()} scheduled",
                     )
@@ -1430,6 +1435,7 @@ class JarvisApp:
             f"System drive: {getattr(self, 'system_telemetry', {}).get('disk', 'Unavailable')}",
             f"Active timers: {assistant.get_active_timer_count()}",
             f"Voice output setting: {'Enabled' if assistant.voice_enabled else 'Disabled'}",
+            f"Telemetry last updated: {getattr(self, 'system_telemetry_updated_at', 'Not yet updated')}",
             f"Log file: {log_path}",
         ))
 
