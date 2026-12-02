@@ -2483,10 +2483,11 @@ class JarvisApp:
             self._save_conversation()
         if hasattr(self, "input"):
             self._save_composer_draft()
-        if self._draft_save_job is not None:
+        draft_save_job = getattr(self, "_draft_save_job", None)
+        if draft_save_job is not None:
             try:
-                self.root.after_cancel(self._draft_save_job)
-            except tk.TclError:
+                self.root.after_cancel(draft_save_job)
+            except (tk.TclError, AttributeError):
                 pass
             self._draft_save_job = None
         self.closing = True
