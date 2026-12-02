@@ -104,6 +104,20 @@ class GuiShutdownTests(unittest.TestCase):
         finally:
             jarvis.ui_message_callback = callback_before
 
+    def test_close_stops_timer_audio_and_cancels_active_countdowns(self):
+        root = self.FakeRoot()
+        app = self._new_app(root)
+        callback_before = jarvis.ui_message_callback
+        try:
+            with patch("JARVIS_GUI.assistant.cancel_timers") as cancel_timers, \
+                 patch("JARVIS_GUI.assistant.stop_timer_sound") as stop_sound:
+                app.close()
+                cancel_timers.assert_called_once_with()
+                stop_sound.assert_called_once_with()
+                self.assertTrue(root.destroyed)
+        finally:
+            jarvis.ui_message_callback = callback_before
+
     def test_close_is_idempotent(self):
         root = self.FakeRoot()
         app = self._new_app(root)
