@@ -1565,14 +1565,24 @@ class JarvisApp:
         dialog = tk.Toplevel(self.root)
         dialog.title("J.A.R.V.I.S. settings")
         dialog.configure(bg=BG)
-        dialog.resizable(False, False)
+        dialog.geometry("580x720")
+        dialog.minsize(520, 620)
+        dialog.resizable(True, True)
         dialog.transient(self.root)
         dialog.grab_set()
+        settings_tabs = ttk.Notebook(dialog, style="Jarvis.TNotebook")
+        settings_tabs.pack(fill="both", expand=True, padx=14, pady=(14, 8))
+        appearance_tab = tk.Frame(settings_tabs, bg=BG)
+        ai_tab = tk.Frame(settings_tabs, bg=BG)
+        timer_tab = tk.Frame(settings_tabs, bg=BG)
+        settings_tabs.add(appearance_tab, text="Appearance")
+        settings_tabs.add(ai_tab, text="AI & model")
+        settings_tabs.add(timer_tab, text="Timer & sound")
         original_theme = self.theme_name
         theme_var = tk.StringVar(value=THEME_NAMES.get(self.theme_name, THEME_NAMES["midnight"]))
-        tk.Label(dialog, text="Appearance theme", bg=BG, fg=TEXT, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(18, 5))
+        tk.Label(appearance_tab, text="Appearance theme", bg=BG, fg=TEXT, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(18, 5))
         theme_combo = ttk.Combobox(
-            dialog, textvariable=theme_var, values=tuple(THEME_NAMES.values()),
+            appearance_tab, textvariable=theme_var, values=tuple(THEME_NAMES.values()),
             state="readonly", width=36, style="Jarvis.TCombobox",
         )
         theme_combo.pack(fill="x", padx=18, pady=(0, 4), ipady=4)
@@ -1587,10 +1597,10 @@ class JarvisApp:
             self.apply_theme(selected)
 
         theme_combo.bind("<<ComboboxSelected>>", preview_theme)
-        tk.Label(dialog, text="Ollama model", bg=BG, fg=TEXT, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(0, 5))
+        tk.Label(ai_tab, text="Ollama model", bg=BG, fg=TEXT, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(0, 5))
         model_var = tk.StringVar(value=assistant.get_model_name())
         model_combo = ttk.Combobox(
-            dialog,
+            ai_tab,
             textvariable=model_var,
             values=assistant.MODEL_SUGGESTIONS,
             width=36,
@@ -1603,7 +1613,7 @@ class JarvisApp:
             bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left",
         ).pack(anchor="w", padx=18, pady=(0, 7))
 
-        model_hint = tk.Label(dialog, text="Installed model list has not been refreshed yet.", bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left")
+        model_hint = tk.Label(ai_tab, text="Installed model list has not been refreshed yet.", bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left")
         model_hint.pack(anchor="w", padx=18, pady=(0, 8))
 
         def refresh_models() -> None:
@@ -1625,7 +1635,7 @@ class JarvisApp:
                 assistant.log_error("Could not start installed-model discovery.", error)
                 model_hint.configure(text="Could not start model discovery. Check jarvis.log for details.")
 
-        model_actions = tk.Frame(dialog, bg=BG)
+        model_actions = tk.Frame(ai_tab, bg=BG)
         model_actions.pack(fill="x", padx=18, pady=(0, 14))
         tk.Button(
             model_actions, text="Refresh installed models", command=refresh_models,
@@ -1638,10 +1648,10 @@ class JarvisApp:
             relief="flat", padx=10, pady=5, cursor="hand2",
         ).pack(side="left", padx=(8, 0))
 
-        tk.Label(dialog, text="Context window", bg=BG, fg=TEXT, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(0, 5))
+        tk.Label(ai_tab, text="Context window", bg=BG, fg=TEXT, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(0, 5))
         context_var = tk.StringVar(value=str(assistant.get_num_ctx()))
         context_combo = ttk.Combobox(
-            dialog, textvariable=context_var,
+            ai_tab, textvariable=context_var,
             values=tuple(str(value) for value in assistant.SUPPORTED_CONTEXT_SIZES),
             state="readonly", width=14, style="Jarvis.TCombobox",
         )
@@ -1658,7 +1668,7 @@ class JarvisApp:
         alarm_labels = {item["id"]: item["name"] + " · " + item["kind"] for item in alarm_sounds}
         alarm_label_to_id = {value: key for key, value in alarm_labels.items()}
         alarm_var = tk.StringVar(value=alarm_labels.get(selected_alarm, alarm_labels.get("classic", "Classic J.A.R.V.I.S. · Built-in")))
-        timer_sound_row = tk.Frame(dialog, bg=BG)
+        timer_sound_row = tk.Frame(timer_tab, bg=BG)
         timer_sound_row.pack(fill="x", padx=18, pady=(0, 14))
         tk.Checkbutton(
             timer_sound_row, text="Play a custom 10-second alarm when a timer finishes",
@@ -1666,8 +1676,8 @@ class JarvisApp:
             activeforeground=TEXT, selectcolor=PANEL, font=("Segoe UI", 9),
             relief="flat", highlightthickness=0,
         ).pack(side="left", anchor="w")
-        tk.Label(dialog, text="Timer alarm sound", bg=BG, fg=TEXT, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(0, 5))
-        alarm_combo = ttk.Combobox(dialog, textvariable=alarm_var, values=tuple(alarm_labels.values()), state="readonly", width=36, style="Jarvis.TCombobox")
+        tk.Label(timer_tab, text="Timer alarm sound", bg=BG, fg=TEXT, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(0, 5))
+        alarm_combo = ttk.Combobox(timer_tab, textvariable=alarm_var, values=tuple(alarm_labels.values()), state="readonly", width=36, style="Jarvis.TCombobox")
         alarm_combo.pack(fill="x", padx=18, pady=(0, 7), ipady=4)
 
         def refresh_alarm_choices(choose_id: str | None = None) -> None:
@@ -1711,14 +1721,14 @@ class JarvisApp:
             except (OSError, ValueError) as error:
                 messagebox.showerror("Could not remove alarm", str(error), parent=dialog)
 
-        alarm_actions = tk.Frame(dialog, bg=BG)
+        alarm_actions = tk.Frame(timer_tab, bg=BG)
         alarm_actions.pack(fill="x", padx=18, pady=(0, 8))
         tk.Button(alarm_actions, text="Preview", command=preview_selected_alarm, bg=PANEL_LIGHT, fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left")
         tk.Button(alarm_actions, text="Import WAV / MP3…", command=import_alarm, bg=BLUE_DARK, fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left", padx=(7, 0))
         tk.Button(alarm_actions, text="Remove imported", command=remove_alarm, bg=PANEL_LIGHT, fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left", padx=(7, 0))
-        tk.Label(dialog, text="Four built-in sounds are included. Import WAV or MP3 files; imported sounds are stored in your Windows user-data folder, so app updates keep them. Previews are disabled while timers are active. Timer alarms play for ten seconds.", bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left").pack(anchor="w", padx=18, pady=(0, 10))
+        tk.Label(timer_tab, text="Four built-in sounds are included. Import WAV or MP3 files; imported sounds are stored in your Windows user-data folder, so app updates keep them. Previews are disabled while timers are active. Timer alarms play for ten seconds.", bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left").pack(anchor="w", padx=18, pady=(0, 10))
 
-        timer_sound_actions = tk.Frame(dialog, bg=BG)
+        timer_sound_actions = tk.Frame(timer_tab, bg=BG)
         timer_sound_actions.pack(fill="x", padx=18, pady=(0, 14))
         tk.Button(timer_sound_actions, text="Test 10-second alarm", command=lambda: assistant.test_timer_alarm_sound(), bg=PANEL_LIGHT, fg=TEXT, activebackground=BORDER, relief="flat", padx=10, pady=5, cursor="hand2").pack(side="left")
         tk.Button(timer_sound_actions, text="Stop sound", command=assistant.stop_timer_sound, bg=PANEL_LIGHT, fg=TEXT, activebackground=BORDER, relief="flat", padx=10, pady=5, cursor="hand2").pack(side="left", padx=(8, 0))
