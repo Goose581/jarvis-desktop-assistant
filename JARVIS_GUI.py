@@ -1180,9 +1180,14 @@ class JarvisApp:
                     self.status_label.configure(text="Enter to send  •  Shift + Enter for a new line", fg=MUTED)
                 elif kind == "system_telemetry":
                     values = payload if isinstance(payload, dict) else {}
-                    self.snapshot_cpu_value.configure(text=values.get("cpu", "Unavailable"))
-                    self.snapshot_memory_value.configure(text=values.get("memory", "Unavailable"))
-                    self.snapshot_disk_value.configure(text=values.get("disk", "Unavailable"))
+                    self.system_telemetry = {
+                        "cpu": str(values.get("cpu", "Unavailable")),
+                        "memory": str(values.get("memory", "Unavailable")),
+                        "disk": str(values.get("disk", "Unavailable")),
+                    }
+                    self.snapshot_cpu_value.configure(text=self.system_telemetry["cpu"])
+                    self.snapshot_memory_value.configure(text=self.system_telemetry["memory"])
+                    self.snapshot_disk_value.configure(text=self.system_telemetry["disk"])
                 elif kind == "connection_retry":
                     self.connection_label.configure(text=f"Retrying Ollama connection ({payload}/3)…", fg=MUTED)
                     self.snapshot_ollama_value.configure(text=f"Retrying ({payload}/3)…", fg=MUTED)
@@ -1324,6 +1329,10 @@ class JarvisApp:
             f"Timer alarm enabled: {bool(settings.get('timer_sound_enabled', True))}",
             f"Timer alarm selection: {settings.get('timer_sound_id', 'classic')}",
             f"Connection status: {self.connection_label.cget('text')}",
+            f"CPU usage: {getattr(self, 'system_telemetry', {}).get('cpu', 'Unavailable')}",
+            f"Memory usage: {getattr(self, 'system_telemetry', {}).get('memory', 'Unavailable')}",
+            f"System drive: {getattr(self, 'system_telemetry', {}).get('disk', 'Unavailable')}",
+            f"Voice output setting: {'Enabled' if assistant.voice_enabled else 'Disabled'}",
             f"Log file: {log_path}",
         ))
 
