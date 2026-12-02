@@ -187,7 +187,7 @@ The tools are grouped into Time & dates, Calculators, Text & data, Developer too
 
 ## GitHub Releases and updates
 
-For the current project, use tag and title `v1.7.1`. Build and test on Windows before publishing. Attach `dist\JARVIS-Windows.zip` and `dist\JARVIS-Windows.zip.sha256` for the prompted updater, plus `output\JARVIS-Setup.exe` for first-time installs. The repository must be public for the current unauthenticated updater design.
+For v1.7.1, set the GitHub tag and title to `v1.7.1`. Attach `dist\JARVIS-Windows.zip` and `dist\JARVIS-Windows.zip.sha256` for update packages, plus `output\JARVIS-Setup.exe` for the one-time launcher hotfix and first-time installs. Build and test on Windows before publishing. Attach `dist\JARVIS-Windows.zip` and `dist\JARVIS-Windows.zip.sha256` for the prompted updater, plus `output\JARVIS-Setup.exe` for first-time installs. The repository must be public for the current unauthenticated updater design.
 
 ## Safety and notes
 
