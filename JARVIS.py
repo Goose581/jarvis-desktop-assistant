@@ -1127,12 +1127,17 @@ def _play_alarm_file(path: Path, seconds: float, kind: str) -> bool:
                 import pygame
                 if not pygame.mixer.get_init():
                     pygame.mixer.init()
+                # Some SDL_mixer/MP3 decoder combinations report 0 or -1
+                # for get_length() even after a valid stream has loaded. Treat
+                # those values as unknown rather than rejecting playable MP3s.
                 pygame.mixer.music.load(str(path))
                 duration = pygame.mixer.music.get_length()
-                if not 0.25 <= duration <= 60:
-                    raise ValueError("MP3 audio must be between 0.25 and 60 seconds long.")
-                pygame.mixer.music.play(loops=-1)
+                if duration > 0 and duration < 0.25:
+                    raise ValueError("MP3 audio must be at least 0.25 seconds long.")
+                if duration > 60:
+                    raise ValueError("MP3 audio must be no longer than 60 seconds.")
                 _sound_playback_backend = "pygame"
+                pygame.mixer.music.play(loops=-1)
             else:
                 import winsound
                 winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP | winsound.SND_NODEFAULT)
@@ -1151,6 +1156,19 @@ def _play_alarm_file(path: Path, seconds: float, kind: str) -> bool:
             _sound_stop_timer.start()
             return True
         except Exception as error:
+            # A backend may have started before a later step (for example,
+            # timer creation) failed. Always stop it and clear any timer so a
+            # failed preview cannot leave audio running in the background.
+            if _sound_stop_timer is not None:
+                try:
+                    _sound_stop_timer.cancel()
+                except Exception:
+                    pass
+                _sound_stop_timer = None
+            try:
+                _stop_audio_backend()
+            except Exception as stop_error:
+                log_error("Could not stop a failed alarm playback session.", stop_error)
             _sound_playback_kind = None
             _sound_playback_backend = None
             log_error("The selected J.A.R.V.I.S. alarm could not be played.", error)
