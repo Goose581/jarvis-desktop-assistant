@@ -1,3 +1,8 @@
+## v1.7.1 — Updater safety hotfix
+
+- Existing v1.7.0 installations must run the v1.7.1 setup installer once to replace the external launcher and migrate the updater setting. Application data and Ollama models remain in their per-user data folders.
+- After v1.7.1, startup update checks show an approval prompt; choosing **Not now** leaves the installed version unchanged.
+
 ## v1.7.0 — Accurate clock, five new Workspace tools and custom icon
 
 - Time/date questions are answered locally from the Windows system clock, including seconds, weekday, calendar date and local timezone abbreviation; Ollama is not asked to estimate these facts.
@@ -182,7 +187,7 @@ The tools are grouped into Time & dates, Calculators, Text & data, Developer too
 
 ## GitHub Releases and updates
 
-For the current project, use tag and title `v1.7.0`. Build and test on Windows before publishing. Attach `dist\JARVIS-Windows.zip` and `dist\JARVIS-Windows.zip.sha256` for the prompted updater, plus `output\JARVIS-Setup.exe` for first-time installs. The repository must be public for the current unauthenticated updater design.
+For the current project, use tag and title `v1.7.1`. Build and test on Windows before publishing. Attach `dist\JARVIS-Windows.zip` and `dist\JARVIS-Windows.zip.sha256` for the prompted updater, plus `output\JARVIS-Setup.exe` for first-time installs. The repository must be public for the current unauthenticated updater design.
 
 ## Safety and notes
 
