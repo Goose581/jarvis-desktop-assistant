@@ -377,6 +377,18 @@ class ConversationHistoryTests(unittest.TestCase):
                 app._save_conversation()
             self.assertFalse((Path(directory) / "conversations.json").exists())
 
+    def test_settings_are_grouped_into_three_clear_tabs(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn('ttk.Notebook(dialog, style="Jarvis.TNotebook")', source)
+        for label in ('text="Appearance"', 'text="AI & model"', 'text="Timer & sound"'):
+            with self.subTest(label=label):
+                self.assertIn(label, source)
+        self.assertIn('"Jarvis.TNotebook.Tab"', source)
+
+    def test_saved_conversation_history_has_keyboard_shortcut(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn('self.root.bind("<Control-h>", lambda _event: self.open_conversation_history())', source)
+
     def test_history_browser_is_exposed_in_navigation_and_chat_toolbar(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn("def open_conversation_history", source)
