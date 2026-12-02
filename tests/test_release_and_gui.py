@@ -284,7 +284,7 @@ class GuiVisualDesignTests(unittest.TestCase):
     def test_dashboard_collapses_quick_rail_on_narrow_windows(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn("def _adapt_layout", source)
-        self.assertIn("self.root.winfo_width() < 1240", source)
+        self.assertIn("window_width < 1240", source)
         self.assertIn("self.quick_rail.grid_remove()", source)
         self.assertIn("self.chat_card.grid_configure(columnspan=2", source)
 
