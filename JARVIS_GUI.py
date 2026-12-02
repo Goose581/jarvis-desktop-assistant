@@ -1880,6 +1880,7 @@ class JarvisApp:
             action()
 
         query.trace_add("write", render)
+        window.bind("<Escape>", lambda _event: window.destroy())
         listing.bind("<Double-Button-1>", run_selected)
         listing.bind("<Return>", run_selected)
         entry.bind("<Return>", lambda _event: (run_selected() or "break"))
@@ -1988,9 +1989,11 @@ class JarvisApp:
         tk.Label(window, text="REMINDERS  ·  LOCAL TO THIS PC", bg=BG, fg=ACCENT,
                  font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=18, pady=(16, 8))
         title_var = tk.StringVar()
+        tk.Label(window, text="REMINDER", bg=BG, fg=MUTED, font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=18, pady=(0, 4))
         due_var = tk.StringVar(value=(datetime.datetime.now().astimezone() + datetime.timedelta(hours=1)).strftime("%Y-%m-%d %H:%M"))
         tk.Entry(window, textvariable=title_var, bg=PANEL_LIGHT, fg=TEXT,
                  insertbackground=TEXT, relief="flat", font=("Segoe UI", 10)).pack(fill="x", padx=18, pady=(0, 8), ipady=6)
+        tk.Label(window, text="DUE DATE / TIME (LOCAL)", bg=BG, fg=MUTED, font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=18, pady=(0, 4))
         tk.Entry(window, textvariable=due_var, bg=PANEL_LIGHT, fg=TEXT,
                  insertbackground=TEXT, relief="flat", font=("Segoe UI", 10)).pack(fill="x", padx=18, pady=(0, 8), ipady=6)
         tk.Label(window, text="Due date/time (local): YYYY-MM-DD HH:MM", bg=BG, fg=MUTED,
