@@ -183,7 +183,8 @@ class GuiVisualDesignTests(unittest.TestCase):
 
     def test_ollama_startup_retries_only_transient_offline_states(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        worker = source[source.index("def _connection_check_worker"):source.index("def _start_connection_check")]
+        worker_start = source.index("def _connection_check_worker")
+        worker = source[worker_start:source.index("\n    def ", worker_start + 5)]
         self.assertIn("for attempt in range(3)", worker)
         self.assertIn('"Ollama offline" not in status[1]', worker)
         self.assertIn('("connection_retry", attempt + 2)', worker)
