@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 import queue
 import threading
@@ -1208,16 +1209,29 @@ class JarvisApp:
             record = {
                 "id": self.conversation_id,
                 "title": title,
-                "updated_at": __import__("datetime").datetime.now().astimezone().isoformat(timespec="seconds"),
+                "updated_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
                 "transcript": [[role, message] for role, message in self.transcript[-MAX_TRANSCRIPT_MESSAGES:]],
                 "history": self.history[-200:],
             }
             self.saved_conversations = [item for item in self.saved_conversations if item.get("id") != self.conversation_id]
             self.saved_conversations.append(record)
             self.saved_conversations = self.saved_conversations[-25:]
+            # Keep the history file within the same 2 MB limit enforced on load.
+            # Prune oldest sessions first; if one very large session remains,
+            # retain its newest messages and context rather than losing history.
+            encoded = json.dumps({"conversations": self.saved_conversations}, ensure_ascii=False)
+            while len(encoded.encode("utf-8")) > 2 * 1024 * 1024 and len(self.saved_conversations) > 1:
+                self.saved_conversations.pop(0)
+                encoded = json.dumps({"conversations": self.saved_conversations}, ensure_ascii=False)
+            if len(encoded.encode("utf-8")) > 2 * 1024 * 1024:
+                record["transcript"] = [[role, message[-3000:]] for role, message in self.transcript[-80:]]
+                record["history"] = self.history[-60:]
+                encoded = json.dumps({"conversations": self.saved_conversations}, ensure_ascii=False)
+            if len(encoded.encode("utf-8")) > 2 * 1024 * 1024:
+                raise ValueError("The current conversation is too large to save safely.")
             path = self._conversation_store_path()
             temporary = path.with_suffix(".json.tmp")
-            temporary.write_text(json.dumps({"conversations": self.saved_conversations}, ensure_ascii=False), encoding="utf-8")
+            temporary.write_text(encoded, encoding="utf-8")
             temporary.replace(path)
         except (OSError, TypeError, ValueError) as error:
             assistant.log_error("Conversation history could not be saved.", error)
@@ -1700,7 +1714,7 @@ class JarvisApp:
         alarm_actions = tk.Frame(dialog, bg=BG)
         alarm_actions.pack(fill="x", padx=18, pady=(0, 8))
         tk.Button(alarm_actions, text="Preview", command=preview_selected_alarm, bg=PANEL_LIGHT, fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left")
-        tk.Button(alarm_actions, text="Import WAV…", command=import_alarm, bg=BLUE_DARK, fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left", padx=(7, 0))
+        tk.Button(alarm_actions, text="Import WAV / MP3…", command=import_alarm, bg=BLUE_DARK, fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left", padx=(7, 0))
         tk.Button(alarm_actions, text="Remove imported", command=remove_alarm, bg=PANEL_LIGHT, fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left", padx=(7, 0))
         tk.Label(dialog, text="Four built-in sounds are included. Import WAV or MP3 files; imported sounds are stored in your Windows user-data folder, so app updates keep them. Previews are disabled while timers are active. Timer alarms play for ten seconds.", bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left").pack(anchor="w", padx=18, pady=(0, 10))
 
