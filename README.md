@@ -13,7 +13,7 @@
 - Added four original built-in timer alarm sounds, sound previews, and import/remove controls for WAV and MP3 files. Imported sounds and the selected alarm are saved under `%LOCALAPPDATA%\JARVIS\alarm_sounds` and survive application updates.
 - Alarm previews are blocked while a countdown is active; selected timer alarms play for ten seconds. WAV imports are validated before being copied into user data.
 - Recent conversations are saved locally and restored at startup; search and reopen earlier sessions from the History control or press Ctrl+H. The store is capped at 25 sessions and 2 MB.
-- Assistant Settings are grouped into Appearance, AI & model, and Timer & sound tabs. The dashboard adapts at narrower window widths, and Windows high-DPI scaling is enabled at startup.
+- Assistant Settings are grouped into Appearance, AI & model, and Timer & sound tabs. The dashboard adapts at narrower window widths, and Windows high-DPI scaling is enabled at startup. Focus mode hides the hero and quick-launch rail to give the conversation more room, and can be toggled back without losing the dashboard layout.
 - Retry the previous request from the chat toolbar. Text pasting verifies the clipboard and restores its previous contents only if you have not copied something else during the countdown.
 - Open Diagnostics from the chat toolbar to copy a system-only troubleshooting summary or open the local log file; chat messages are deliberately excluded.
 - Startup checks retry brief Ollama connection failures up to three times with a short back-off; a missing selected model is reported separately instead of being treated as an offline service.
