@@ -86,7 +86,7 @@ The desktop interface now supports six switchable palettes (Midnight Blue, Arcti
 - Resilient Ollama local connection discovery through localhost/IPv4/IPv6 and proxy bypass for loopback.
 - Custom midnight-blue and turquoise Command Centre GUI, settings, voice switch, conversation export, copy support and updater.
 - Six selectable app-wide themes with live preview and persistent preference.
-- Searchable Workspace command centre with 25 built-in features, category filters, one-click examples and Ctrl+K command palette.
+- Searchable Workspace command centre with 30 built-in features, category filters, one-click examples and Ctrl+K command palette.
 - Interactive stopwatch and scheduled reminder notifications.
 - Local date/time, converters, text utilities, developer helpers, tasks, bookmarks and snippets in `jarvis_workspace.py`.
 
