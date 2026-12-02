@@ -1,6 +1,7 @@
 ## v1.8.0 — GUI redesign and quality update
+- Added focused persistence tests for Quick Notes create/update/delete and reminder due/dismiss/reload behaviour.
 - Added a keyboard-first command palette on Ctrl+K for searching and launching common J.A.R.V.I.S. actions.
-- Added a dedicated Quick Notes manager backed by the existing per-user snippet store; notes can be created, edited, searched by name in the list, and deleted locally.
+- Added a dedicated Quick Notes manager backed by the existing per-user snippet store; notes can be created, edited, searched by title or content, and deleted locally.
 - Added a dedicated Reminders manager to create, review, dismiss and delete reminders; alerts are checked while J.A.R.V.I.S. is running.
 - Added pin/unpin controls to conversation history, preserving pinned state across saves and sorting pinned sessions first.
 - Expanded conversation export to portable, versioned JSON, and improved Markdown exports with headings and export timestamps; existing TXT export remains supported.
