@@ -995,6 +995,8 @@ class JarvisApp:
 
     def add_message(self, role: str, message: str) -> None:
         self.transcript.append((role, str(message)))
+        if role == "user":
+            self.last_user_message = str(message)
         if hasattr(self, "message_count_label"):
             try:
                 self.message_count_label.configure(text=f"{len(self.transcript)} messages")
@@ -1379,6 +1381,7 @@ class JarvisApp:
             child.destroy()
         self.message_body_labels.clear()
         self.transcript.clear()
+        self.last_user_message = ""
         if hasattr(self, "message_count_label"):
             self.message_count_label.configure(text="0 messages")
         self.conversation_id = uuid.uuid4().hex
