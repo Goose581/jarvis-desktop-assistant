@@ -198,6 +198,13 @@ class GuiVisualDesignTests(unittest.TestCase):
         self.assertIn("self.quick_rail.grid_remove()", source)
         self.assertIn("self.chat_card.grid_configure(columnspan=2", source)
 
+    def test_workspace_cards_reflow_for_narrow_windows(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        workspace_source = source[source.index("def open_workspace"):source.index("def _workspace_search_placeholder")]
+        self.assertIn("columns = 1 if available_width < 820 else 2", workspace_source)
+        self.assertIn("wraplength=card_wrap", workspace_source)
+        self.assertIn("canvas.bind(\"<Configure>\", resize_workspace)", workspace_source)
+
     def test_focus_mode_expands_chat_and_hides_dashboard_panels(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn('command=self.toggle_focus_mode', source)
