@@ -11,6 +11,7 @@
 - Add persistent local conversation history: restore the latest chat at startup, search and reopen up to 25 recent sessions, and save atomically in the per-user J.A.R.V.I.S. data folder with a 2 MB storage bound.
 - Reorganise Assistant Settings into Appearance, AI & model, and Timer & sound tabs, with theme-aware tab styling.
 - Make the dashboard responsive: the secondary quick-action rail collapses on narrower windows, and Windows DPI awareness is enabled before Tkinter starts.
+- Add a distraction-free Focus mode that hides the dashboard hero and quick-launch rail to expand the conversation; toggle back to restore the normal dashboard.
 - Add one-click retry for the last user request and a Ctrl+H shortcut for conversation history.
 - Add a Diagnostics panel with a copyable system summary and direct access to the local log; conversation content is excluded from the summary.
 - Improve startup recovery by retrying transient Ollama connection failures up to three times with a short back-off, while reporting a missing selected model separately.
