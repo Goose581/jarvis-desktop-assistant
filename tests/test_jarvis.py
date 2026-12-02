@@ -6,7 +6,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import JARVIS as jarvis
 import launcher
@@ -904,6 +904,40 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(history[0]["role"], "system")
         self.assertLessEqual(len(history), jarvis.MAX_HISTORY_MESSAGES)
         self.assertEqual(history[1]["role"], "user")
+
+
+class TextInputTests(unittest.TestCase):
+    def test_type_text_restores_previous_clipboard_after_paste(self):
+        from types import SimpleNamespace
+        clipboard = {"value": "previous copied text"}
+        fake_clipboard = SimpleNamespace(
+            copy=lambda value: clipboard.update(value=value),
+            paste=lambda: clipboard["value"],
+        )
+        fake_gui = SimpleNamespace(hotkey=Mock())
+        with patch.dict("sys.modules", {"pyperclip": fake_clipboard, "pyautogui": fake_gui}), \
+             patch.object(jarvis, "speak"), patch.object(jarvis.time, "sleep"):
+            result = jarvis.type_text("hello from JARVIS")
+        self.assertIn("Paste command sent", result)
+        fake_gui.hotkey.assert_called_once_with("ctrl", "v", interval=0.08)
+        self.assertEqual(clipboard["value"], "previous copied text")
+
+    def test_type_text_does_not_overwrite_clipboard_changed_during_countdown(self):
+        from types import SimpleNamespace
+        clipboard = {"value": "previous copied text"}
+        fake_clipboard = SimpleNamespace(
+            copy=lambda value: clipboard.update(value=value),
+            paste=lambda: clipboard["value"],
+        )
+        fake_gui = SimpleNamespace(hotkey=Mock())
+        def user_copies_something_else(_seconds):
+            clipboard["value"] = "new copied text"
+        with patch.dict("sys.modules", {"pyperclip": fake_clipboard, "pyautogui": fake_gui}), \
+             patch.object(jarvis, "speak"), patch.object(jarvis.time, "sleep", side_effect=user_copies_something_else):
+            result = jarvis.type_text("hello from JARVIS")
+        self.assertIn("clipboard changed", result.lower())
+        fake_gui.hotkey.assert_not_called()
+        self.assertEqual(clipboard["value"], "new copied text")
 
 
 class UpdaterTests(unittest.TestCase):
