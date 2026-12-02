@@ -1374,34 +1374,52 @@ class JarvisApp:
             assistant.log_error("Conversation history could not be saved.", error)
 
     def open_conversation_history(self) -> None:
-        """Show recent saved conversations and restore the selected chat."""
+        """Search and reopen recent saved conversations."""
         self._save_conversation()
         window = tk.Toplevel(self.root)
         window.title("Conversation history — J.A.R.V.I.S.")
-        window.geometry("560x430")
-        window.minsize(440, 320)
+        window.geometry("600x480")
+        window.minsize(460, 340)
         window.configure(bg=BG)
         window.transient(self.root)
         tk.Label(window, text="RECENT CONVERSATIONS", bg=BG, fg=ACCENT,
                  font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=18, pady=(18, 8))
+        search_var = tk.StringVar()
+        search_entry = ttk.Entry(window, textvariable=search_var, style="Jarvis.TCombobox")
+        search_entry.pack(fill="x", padx=18, pady=(0, 10), ipady=5)
+        search_entry.insert(0, "")
         listing = tk.Listbox(window, bg=PANEL, fg=TEXT, selectbackground=BLUE_DARK,
                              selectforeground=TEXT, relief="flat", highlightthickness=1,
                              highlightbackground=BORDER, font=("Segoe UI", 10), activestyle="none")
         listing.pack(fill="both", expand=True, padx=18, pady=(0, 12))
         records = list(reversed(self.saved_conversations))
-        for item in records:
-            stamp = str(item.get("updated_at", "")).replace("T", " ")[:16]
-            listing.insert("end", f"{item.get('title', 'Conversation')}   ·   {stamp}")
-        if records:
-            listing.selection_set(0)
-        else:
-            listing.insert("end", "No saved conversations yet")
+        visible_records: list[dict[str, Any]] = []
+
+        def render_history(*_args) -> None:
+            query = search_var.get().strip().casefold()
+            visible_records.clear()
+            listing.delete(0, "end")
+            for item in records:
+                title = str(item.get("title", "Conversation"))
+                preview = " ".join(str(message) for role, message in item.get("transcript", []) if role in {"user", "assistant"})
+                if query and query not in title.casefold() and query not in preview.casefold():
+                    continue
+                visible_records.append(item)
+                stamp = str(item.get("updated_at", "")).replace("T", " ")[:16]
+                listing.insert("end", f"{title}   ·   {stamp}")
+            if visible_records:
+                listing.selection_set(0)
+            else:
+                listing.insert("end", "No matching conversations")
+
+        render_history()
+        search_var.trace_add("write", render_history)
 
         def restore_selected(_event=None) -> None:
             selection = listing.curselection()
-            if not selection or not records:
+            if not selection or not visible_records:
                 return
-            record = records[selection[0]]
+            record = visible_records[selection[0]]
             self.conversation_id = record["id"]
             self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
             stored_history = record.get("history", [])
@@ -1432,6 +1450,7 @@ class JarvisApp:
                   activebackground=BLUE_DARK, relief="flat", bd=0, padx=14, pady=8,
                   font=("Segoe UI", 9, "bold"), cursor="hand2").pack(side="right", padx=(0, 8))
         self._apply_theme_tree(window, THEMES[self.theme_name])
+        search_entry.focus_set()
 
     def clear_chat(self) -> None:
         if self.busy:
