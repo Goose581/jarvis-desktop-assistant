@@ -1,4 +1,10 @@
 ## v1.8.0 — GUI redesign and quality update
+- Add a live System Telemetry panel using Windows CPU, physical-memory and system-drive APIs, refreshing every five seconds without blocking the interface.
+- Show the selected Ollama model, context window, checked connection state, voice-output setting and actual scheduled timer count.
+- Display “Unavailable” when a hardware reading cannot be retrieved; never substitute sample or guessed figures.
+- Include the latest hardware readings and active timer count in the privacy-conscious diagnostics summary.
+- Add regression tests for telemetry fields, unavailable fallbacks and active timer counting.
+
 - Lower the minimum window size to 1024×640 so the responsive layout can actually collapse its quick-launch rail on smaller displays; add `Ctrl+Shift+F` to toggle distraction-free Focus mode.
 - Fix MP3 alarm playback on systems where SDL_mixer reports an unknown stream duration (`0` or `-1`); valid MP3s are no longer rejected solely for that decoder limitation.
 - Ensure failed alarm starts and timer-scheduling errors stop any partially started audio backend and clear pending stop timers.
