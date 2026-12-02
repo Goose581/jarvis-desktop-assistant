@@ -1078,6 +1078,8 @@ class JarvisApp:
                     self.busy = False
                     self.send_button.configure(state="normal", text="Send  ➤")
                     self.status_label.configure(text="Enter to send  •  Shift + Enter for a new line", fg=MUTED)
+                elif kind == "connection_retry":
+                    self.connection_label.configure(text=f"Retrying Ollama connection ({payload}/3)…", fg=MUTED)
                 elif kind == "status":
                     ok, status_text = payload
                     palette = THEMES[self.theme_name]
@@ -1924,11 +1926,19 @@ class JarvisApp:
             self.events.put(("status", (False, "Ollama status unavailable")))
 
     def _connection_check_worker(self) -> None:
-        try:
-            status = assistant.check_ollama_status()
-        except Exception as error:
-            assistant.log_error("Ollama status check failed unexpectedly.", error)
-            status = (False, "Ollama status unavailable · see jarvis.log")
+        status = (False, "Ollama status unavailable · see jarvis.log")
+        for attempt in range(3):
+            try:
+                status = assistant.check_ollama_status()
+            except Exception as error:
+                assistant.log_error("Ollama status check failed unexpectedly.", error)
+                status = (False, "Ollama status unavailable · see jarvis.log")
+            # A missing selected model is actionable but does not mean Ollama
+            # is offline. Retry only transport/startup failures, not that case.
+            if status[0] or "Ollama offline" not in status[1] or attempt == 2:
+                break
+            self.events.put(("connection_retry", attempt + 2))
+            threading.Event().wait(0.75 * (attempt + 1))
         self.events.put(("status", status))
 
     def open_workspace(self, focus_search: bool = False) -> None:
