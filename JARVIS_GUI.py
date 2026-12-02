@@ -1949,6 +1949,7 @@ class JarvisApp:
         if self.closing:
             return
         self.connection_label.configure(text="Checking Ollama…", fg=MUTED)
+        self.snapshot_ollama_value.configure(text="Checking…", fg=MUTED)
         worker = threading.Thread(
             target=self._connection_check_worker,
             name="JARVIS-Ollama-Check",
