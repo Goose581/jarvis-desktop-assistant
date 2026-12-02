@@ -16,6 +16,7 @@
 - Assistant Settings are grouped into Appearance, AI & model, and Timer & sound tabs. The dashboard adapts at narrower window widths, and Windows high-DPI scaling is enabled at startup.
 - Retry the previous request from the chat toolbar. Text pasting verifies the clipboard and restores its previous contents only if you have not copied something else during the countdown.
 - Open Diagnostics from the chat toolbar to copy a system-only troubleshooting summary or open the local log file; chat messages are deliberately excluded.
+- Startup checks retry brief Ollama connection failures up to three times with a short back-off; a missing selected model is reported separately instead of being treated as an offline service.
 - WAV and MP3 playback stop the previous audio backend before switching, preventing overlapping previews.
 - The full dashboard redesign and remaining ten quality improvements are still in progress; this branch is not yet a finished v1.8.0 release.
 - The existing Windows launcher automatically checks the latest GitHub Release at startup. When a newer release contains both the update ZIP and SHA-256 file, it downloads the package, verifies the checksum, stages it, swaps the app folder with rollback protection, and relaunches J.A.R.V.I.S. If checking/downloading fails, the installed version still starts. Settings and Ollama model data remain in the per-user data folders.
