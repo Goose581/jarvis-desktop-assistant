@@ -2832,7 +2832,7 @@ class JarvisApp:
                 identifier = str(reminder.get("id", ""))
                 if identifier and identifier not in self._notified_reminder_ids:
                     self._notified_reminder_ids.add(identifier)
-                    assistant.speak(f"Reminder: {reminder.get('title', 'You have a reminder')}. Say dismiss reminder {identifier[:8]} when finished.")
+                    assistant.speak(f"Reminder: {reminder.get('title', 'You have a reminder')}.")
         except Exception as error:
             assistant.log_error("Could not check saved reminders.", error)
         try:
