@@ -1090,7 +1090,7 @@ class JarvisApp:
         try:
             self.input.delete("1.0", "end")
             self.input.insert("1.0", draft)
-            self.input.configure(fg=TEXT, height=max(2, min(6, draft.count("\\n") + 1)))
+            self.input.configure(fg=TEXT, height=max(2, min(6, draft.count("\n") + 1)))
             self.status_label.configure(text="Recovered your unsent draft · review it before sending", fg=ACCENT)
         except tk.TclError as error:
             assistant.log_error("The saved chat draft could not be placed in the composer.", error)
