@@ -511,6 +511,6 @@ class V180AlarmSoundTests(unittest.TestCase):
 
     def test_settings_expose_import_preview_and_remove_controls(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        for marker in ("Import WAV…", "*.mp3", "Remove imported", "Preview", "preview_timer_alarm_sound", "import_timer_alarm_sound"):
+        for marker in ("Import WAV / MP3…", "*.mp3", "Remove imported", "Preview", "preview_timer_alarm_sound", "import_timer_alarm_sound"):
             with self.subTest(marker=marker):
                 self.assertIn(marker, source)
