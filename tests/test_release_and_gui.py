@@ -135,6 +135,8 @@ class SystemTelemetryTests(unittest.TestCase):
         self.assertIn("shutil.disk_usage", source)
         self.assertIn('self.snapshot_updated_value = self._snapshot_line(snapshot, "LAST UPDATED"', source)
         self.assertIn("Refresh readings", source)
+        self.assertIn("quick_grid.grid_columnconfigure(0, weight=1, uniform=\"quick-tools\")", source)
+        self.assertIn("divmod(index, 2)", source)
         self.assertIn("_refresh_system_telemetry(schedule_next=False)", source)
         self.assertIn("if self._telemetry_refreshing:", source)
         self.assertIn("self.system_telemetry_updated_at", source)
