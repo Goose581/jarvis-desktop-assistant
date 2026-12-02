@@ -66,7 +66,7 @@ class ComposerDraftTests(unittest.TestCase):
             path = Path(folder) / "chat_draft.json"
             self.assertTrue(jarvis_gui._store_composer_draft(path, "unsent text"))
             self.assertTrue(path.exists())
-            self.assertTrue(jarvis_gui._store_composer_draft(path, "  \\n"))
+            self.assertTrue(jarvis_gui._store_composer_draft(path, "  \n"))
             self.assertFalse(path.exists())
             self.assertEqual(jarvis_gui._load_composer_draft(path), "")
 
