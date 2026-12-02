@@ -441,6 +441,14 @@ class ConversationHistoryTests(unittest.TestCase):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn('self.root.bind("<Control-h>", lambda _event: self.open_conversation_history())', source)
 
+    def test_conversation_history_supports_live_search(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        history = source[source.index("def open_conversation_history"):source.index("def _adapt_layout")]
+        self.assertIn("search_var = tk.StringVar()", history)
+        self.assertIn("search_var.trace_add(\"write\", render_history)", history)
+        self.assertIn("query not in preview.casefold()", history)
+        self.assertIn("visible_records", history)
+
     def test_history_browser_is_exposed_in_navigation_and_chat_toolbar(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn("def open_conversation_history", source)
