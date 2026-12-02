@@ -72,6 +72,25 @@ def load_config(root: Path) -> dict:
         config = json.load(handle)
     if not isinstance(config, dict):
         raise ValueError("update_config.json must contain a JSON object.")
+
+    # One-time migration for existing installations: v1.7.0 shipped with
+    # auto_install enabled. Persist the safer opt-in policy before checking
+    # releases, so even a later launcher run cannot silently install updates.
+    if config.get("approval_prompt_migrated") is not True:
+        config["auto_install"] = False
+        config["approval_prompt_migrated"] = True
+        temporary = config_path.with_name(config_path.name + ".tmp")
+        try:
+            with temporary.open("w", encoding="utf-8", newline="\\n") as handle:
+                json.dump(config, handle, indent=2)
+                handle.write("\\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, config_path)
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
+        log("Migrated updater policy to require user approval before installing updates.")
     return config
 
 
