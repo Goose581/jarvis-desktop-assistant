@@ -1,4 +1,9 @@
 ## v1.8.0 — GUI redesign and quality update
+- Add autosave and recovery for unsent chat drafts, stored locally in the J.A.R.V.I.S. user-data folder and restored into the composer after relaunch.
+- Debounce draft writes, cap saved text at the normal message limit, clear the saved draft after sending, and ignore corrupt or oversized draft files safely.
+- Add regression tests for multiline/Unicode draft recovery, empty-draft cleanup, input-size limits and invalid draft files.
+- Add a last-updated time to live hardware telemetry and include its timestamp in diagnostics so users can judge how fresh readings are.
+
 - Add a live System Telemetry panel using Windows CPU, physical-memory and system-drive APIs, refreshing every five seconds without blocking the interface.
 - Show the selected Ollama model, context window, checked connection state, voice-output setting and actual scheduled timer count.
 - Display “Unavailable” when a hardware reading cannot be retrieved; never substitute sample or guessed figures.
