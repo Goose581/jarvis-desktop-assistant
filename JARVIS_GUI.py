@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import queue
 import threading
+import uuid
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from pathlib import Path
@@ -205,6 +207,9 @@ class JarvisApp:
         self.closing = False
         self.history: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}]
         self.transcript: list[tuple[str, str]] = []
+        self.conversation_id = uuid.uuid4().hex
+        self.saved_conversations: list[dict[str, Any]] = []
+        self._loading_conversation = False
         self.message_body_labels: list[tk.Label] = []
         self.workspace_window: tk.Toplevel | None = None
         self._notified_reminder_ids: set[str] = set()
@@ -231,12 +236,14 @@ class JarvisApp:
         assistant.set_voice_enabled(self.voice_var.get(), persist=False)
         assistant.ui_message_callback = self.queue_assistant_message
 
-        self.add_message(
-            "assistant",
-            "I'm online and ready. Ask me anything, or use one of the quick actions to get started.\n\n"
-            "I can reason with Gemma, calculate using BIDMAS, search the web, open apps, "
-            "manage your notes and reminders, and launch 25 built-in Workspace tools.",
-        )
+        self._restore_latest_conversation()
+        if not self.transcript:
+            self.add_message(
+                "assistant",
+                "I'm online and ready. Ask me anything, or use one of the quick actions to get started.\n\n"
+                "I can reason with Gemma, calculate using BIDMAS, search the web, open apps, "
+                "manage your notes and reminders, and launch Workspace tools.",
+            )
         self.root.after(100, self._drain_events)
         self.root.after(250, self._start_connection_check)
         self.root.after(4000, self._poll_reminders)
@@ -399,6 +406,7 @@ class JarvisApp:
         self._sidebar_button(sidebar, "▣   Command Centre", lambda: self.input.focus_set(), primary=True)
         self._sidebar_button(sidebar, "✦   Explore Workspace", self.open_workspace)
         self._sidebar_button(sidebar, "＋   New conversation", self.clear_chat)
+        self._sidebar_button(sidebar, "◷   Conversation history", self.open_conversation_history)
         self._sidebar_button(sidebar, "⇧   Export conversation", self.export_chat)
 
         self._section_label(sidebar, "QUICK LAUNCH", top=24)
@@ -521,6 +529,9 @@ class JarvisApp:
                                              font=("Segoe UI", 7, "bold"))
         self.message_count_label.pack(side="left", padx=(0, 9))
         tk.Button(chat_tools, text="Export", command=self.export_chat, bg="#143451", fg=TEXT,
+                  activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
+                  font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left", padx=(0, 5))
+        tk.Button(chat_tools, text="History", command=self.open_conversation_history, bg="#143451", fg=TEXT,
                   activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
                   font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left", padx=(0, 5))
         tk.Button(chat_tools, text="New chat", command=self.clear_chat, bg=ACCENT_DARK, fg=ACCENT,
@@ -986,6 +997,7 @@ class JarvisApp:
                 self.root.after_idle(self._scroll_to_bottom)
             except tk.TclError:
                 self.closing = True
+        self._save_conversation()
 
     def queue_assistant_message(self, message: str) -> None:
         if not self.closing:
@@ -1139,6 +1151,136 @@ class JarvisApp:
         state = "on" if self.voice_var.get() else "off"
         self.status_label.configure(text=f"Voice responses turned {state}.", fg=ACCENT)
 
+    def _conversation_store_path(self) -> Path:
+        return assistant.user_data_dir() / "conversations.json"
+
+    def _restore_latest_conversation(self) -> None:
+        """Restore the most recently used local chat without blocking startup on failures."""
+        path = self._conversation_store_path()
+        try:
+            if path.stat().st_size > 2 * 1024 * 1024:
+                raise ValueError("Conversation history file is larger than the 2 MB safety limit.")
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            records = payload.get("conversations", []) if isinstance(payload, dict) else []
+            if not isinstance(records, list):
+                raise ValueError("Conversation history has an invalid format.")
+            self.saved_conversations = [
+                item for item in records[-25:]
+                if isinstance(item, dict)
+                and isinstance(item.get("id"), str)
+                and isinstance(item.get("transcript"), list)
+            ]
+            if not self.saved_conversations:
+                return
+            record = self.saved_conversations[-1]
+            self.conversation_id = record["id"]
+            stored_history = record.get("history", [])
+            safe_history = [
+                item for item in stored_history[-200:]
+                if isinstance(item, dict)
+                and item.get("role") in {"user", "assistant", "tool"}
+                and isinstance(item.get("content", ""), str)
+            ] if isinstance(stored_history, list) else []
+            self.history = [{"role": "system", "content": SYSTEM_PROMPT}, *safe_history]
+            transcript = [
+                (item[0], item[1]) for item in record["transcript"][-MAX_TRANSCRIPT_MESSAGES:]
+                if isinstance(item, list) and len(item) == 2
+                and item[0] in {"user", "assistant"} and isinstance(item[1], str)
+            ]
+            self._loading_conversation = True
+            for role, message in transcript:
+                self.add_message(role, message)
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
+            assistant.log_error("Saved conversations could not be restored; starting a fresh chat.", error)
+            self.saved_conversations = []
+        finally:
+            self._loading_conversation = False
+
+    def _save_conversation(self) -> None:
+        """Persist a bounded set of recent chats atomically in the user-data folder."""
+        if self._loading_conversation or not self.transcript:
+            return
+        try:
+            first_user = next((message for role, message in self.transcript if role == "user"), "New conversation")
+            title = " ".join(first_user.split())[:64] or "New conversation"
+            record = {
+                "id": self.conversation_id,
+                "title": title,
+                "updated_at": __import__("datetime").datetime.now().astimezone().isoformat(timespec="seconds"),
+                "transcript": [[role, message] for role, message in self.transcript[-MAX_TRANSCRIPT_MESSAGES:]],
+                "history": self.history[-200:],
+            }
+            self.saved_conversations = [item for item in self.saved_conversations if item.get("id") != self.conversation_id]
+            self.saved_conversations.append(record)
+            self.saved_conversations = self.saved_conversations[-25:]
+            path = self._conversation_store_path()
+            temporary = path.with_suffix(".json.tmp")
+            temporary.write_text(json.dumps({"conversations": self.saved_conversations}, ensure_ascii=False), encoding="utf-8")
+            temporary.replace(path)
+        except (OSError, TypeError, ValueError) as error:
+            assistant.log_error("Conversation history could not be saved.", error)
+
+    def open_conversation_history(self) -> None:
+        """Show recent saved conversations and restore the selected chat."""
+        self._save_conversation()
+        window = tk.Toplevel(self.root)
+        window.title("Conversation history — J.A.R.V.I.S.")
+        window.geometry("560x430")
+        window.minsize(440, 320)
+        window.configure(bg=BG)
+        window.transient(self.root)
+        tk.Label(window, text="RECENT CONVERSATIONS", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=18, pady=(18, 8))
+        listing = tk.Listbox(window, bg=PANEL, fg=TEXT, selectbackground=BLUE_DARK,
+                             selectforeground=TEXT, relief="flat", highlightthickness=1,
+                             highlightbackground=BORDER, font=("Segoe UI", 10), activestyle="none")
+        listing.pack(fill="both", expand=True, padx=18, pady=(0, 12))
+        records = list(reversed(self.saved_conversations))
+        for item in records:
+            stamp = str(item.get("updated_at", "")).replace("T", " ")[:16]
+            listing.insert("end", f"{item.get('title', 'Conversation')}   ·   {stamp}")
+        if records:
+            listing.selection_set(0)
+        else:
+            listing.insert("end", "No saved conversations yet")
+
+        def restore_selected(_event=None) -> None:
+            selection = listing.curselection()
+            if not selection or not records:
+                return
+            record = records[selection[0]]
+            self.conversation_id = record["id"]
+            self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
+            stored_history = record.get("history", [])
+            if isinstance(stored_history, list):
+                self.history.extend(item for item in stored_history[-200:] if isinstance(item, dict) and item.get("role") in {"user", "assistant", "tool"} and isinstance(item.get("content", ""), str))
+            for child in self.message_frame.winfo_children():
+                child.destroy()
+            self.message_body_labels.clear()
+            self.transcript.clear()
+            self._loading_conversation = True
+            try:
+                for item in record.get("transcript", [])[-MAX_TRANSCRIPT_MESSAGES:]:
+                    if isinstance(item, list) and len(item) == 2 and item[0] in {"user", "assistant"} and isinstance(item[1], str):
+                        self.add_message(item[0], item[1])
+            finally:
+                self._loading_conversation = False
+            self.status_label.configure(text="Conversation restored.", fg=SUCCESS)
+            window.destroy()
+
+        listing.bind("<Double-Button-1>", restore_selected)
+        actions = tk.Frame(window, bg=BG)
+        actions.pack(fill="x", padx=18, pady=(0, 16))
+        tk.Button(actions, text="Open conversation", command=restore_selected, bg=ACCENT, fg="#06202C",
+                  activebackground="#73F3E7", relief="flat", bd=0, padx=14, pady=8,
+                  font=("Segoe UI", 9, "bold"), cursor="hand2").pack(side="right")
+        tk.Button(actions, text="Close", command=window.destroy, bg=PANEL_LIGHT, fg=TEXT,
+                  activebackground=BLUE_DARK, relief="flat", bd=0, padx=14, pady=8,
+                  font=("Segoe UI", 9, "bold"), cursor="hand2").pack(side="right", padx=(0, 8))
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+
     def clear_chat(self) -> None:
         if self.busy:
             self.status_label.configure(text="Wait for the current response before starting a new conversation.", fg=MUTED)
@@ -1149,6 +1291,8 @@ class JarvisApp:
         self.transcript.clear()
         if hasattr(self, "message_count_label"):
             self.message_count_label.configure(text="0 messages")
+        self._save_conversation()
+        self.conversation_id = uuid.uuid4().hex
         self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
         self.add_message("assistant", "New conversation started. How can I help?")
 
