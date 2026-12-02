@@ -91,15 +91,11 @@ class TimerSoundTests(unittest.TestCase):
             jarvis.stop_timer_sound()
         fake_play.assert_any_call(None, 0)
 
-    def test_stop_timer_sound_stops_custom_audio(self):
-        from types import SimpleNamespace
-        from unittest.mock import Mock
-        fake_play = Mock(return_value=None)
-        fake = SimpleNamespace(PlaySound=fake_play)
-        with patch.dict("sys.modules", {"winsound": fake}), \
-             patch.object(jarvis, "_sound_playback_backend", "winsound"):
+    def test_stop_timer_sound_stops_active_audio_backend(self):
+        with patch.object(jarvis, "_sound_playback_backend", "winsound"), \
+             patch.object(jarvis, "_stop_audio_backend") as stop_backend:
             self.assertTrue(jarvis.stop_timer_sound())
-        fake_play.assert_called_once_with(None, 0)
+        stop_backend.assert_called_once_with()
 
     def test_timer_sound_disabled_does_not_import_or_play_audio(self):
         with patch.object(jarvis, "timer_sound_enabled", False), \
