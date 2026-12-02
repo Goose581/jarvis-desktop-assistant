@@ -96,7 +96,8 @@ class TimerSoundTests(unittest.TestCase):
         from unittest.mock import Mock
         fake_play = Mock(return_value=None)
         fake = SimpleNamespace(PlaySound=fake_play)
-        with patch.dict("sys.modules", {"winsound": fake}):
+        with patch.dict("sys.modules", {"winsound": fake}), \
+             patch.object(jarvis, "_sound_playback_backend", "winsound"):
             self.assertTrue(jarvis.stop_timer_sound())
         fake_play.assert_called_once_with(None, 0)
 
