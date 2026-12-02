@@ -696,6 +696,9 @@ class JarvisApp:
         self.snapshot_cpu_value = self._snapshot_line(snapshot, "CPU USAGE", "Reading…", TEXT)
         self.snapshot_memory_value = self._snapshot_line(snapshot, "MEMORY", "Reading…", TEXT)
         self.snapshot_disk_value = self._snapshot_line(snapshot, "SYSTEM DRIVE", "Reading…", TEXT)
+        self.snapshot_timers_value = self._snapshot_line(
+            snapshot, "ACTIVE TIMERS", f"{assistant.get_active_timer_count()} scheduled", TEXT,
+        )
         tk.Frame(snapshot, bg="#1A3A55", height=1).pack(fill="x", padx=9, pady=5)
         self.snapshot_model_value = self._snapshot_line(snapshot, "ACTIVE MODEL", assistant.get_model_name(), ACCENT)
         self.snapshot_context_value = self._snapshot_line(snapshot, "CONTEXT WINDOW", f"{assistant.get_num_ctx():,} tokens", TEXT)
@@ -1188,6 +1191,9 @@ class JarvisApp:
                     self.snapshot_cpu_value.configure(text=self.system_telemetry["cpu"])
                     self.snapshot_memory_value.configure(text=self.system_telemetry["memory"])
                     self.snapshot_disk_value.configure(text=self.system_telemetry["disk"])
+                    self.snapshot_timers_value.configure(
+                        text=f"{assistant.get_active_timer_count()} scheduled",
+                    )
                 elif kind == "connection_retry":
                     self.connection_label.configure(text=f"Retrying Ollama connection ({payload}/3)…", fg=MUTED)
                     self.snapshot_ollama_value.configure(text=f"Retrying ({payload}/3)…", fg=MUTED)
@@ -1332,6 +1338,7 @@ class JarvisApp:
             f"CPU usage: {getattr(self, 'system_telemetry', {}).get('cpu', 'Unavailable')}",
             f"Memory usage: {getattr(self, 'system_telemetry', {}).get('memory', 'Unavailable')}",
             f"System drive: {getattr(self, 'system_telemetry', {}).get('disk', 'Unavailable')}",
+            f"Active timers: {assistant.get_active_timer_count()}",
             f"Voice output setting: {'Enabled' if assistant.voice_enabled else 'Disabled'}",
             f"Log file: {log_path}",
         ))
