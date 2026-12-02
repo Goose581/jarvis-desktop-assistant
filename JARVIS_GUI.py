@@ -345,6 +345,16 @@ class JarvisApp:
             arrowcolor=MUTED,
             relief="flat",
         )
+        style.configure("Jarvis.TNotebook", background=BG, borderwidth=0)
+        style.configure(
+            "Jarvis.TNotebook.Tab", padding=(14, 9), background=PANEL_LIGHT,
+            foreground=TEXT, borderwidth=0, font=("Segoe UI", 9, "bold"),
+        )
+        style.map(
+            "Jarvis.TNotebook.Tab",
+            background=[("selected", PANEL)],
+            foreground=[("selected", ACCENT)],
+        )
         style.configure(
             "Jarvis.TCombobox",
             fieldbackground=PANEL_LIGHT,
@@ -1587,7 +1597,7 @@ class JarvisApp:
         )
         theme_combo.pack(fill="x", padx=18, pady=(0, 4), ipady=4)
         theme_hint = tk.Label(
-            dialog, text="Preview themes instantly. Save to keep your choice next time.",
+            appearance_tab, text="Preview themes instantly. Save to keep your choice next time.",
             bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left",
         )
         theme_hint.pack(anchor="w", padx=18, pady=(0, 13))
@@ -1608,7 +1618,7 @@ class JarvisApp:
         )
         model_combo.pack(fill="x", padx=18, pady=(0, 6), ipady=4)
         tk.Label(
-            dialog,
+            ai_tab,
             text="Recommended for this PC: gemma4:e2b. Choose a model already installed in Ollama; you can also type another exact model tag.",
             bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left",
         ).pack(anchor="w", padx=18, pady=(0, 7))
@@ -1657,7 +1667,7 @@ class JarvisApp:
         )
         context_combo.pack(anchor="w", padx=18, pady=(0, 6))
         tk.Label(
-            dialog,
+            ai_tab,
             text="8,192 is the recommended balance for 16 GB RAM. Lower values can reduce memory use; higher values allow longer conversations but need more memory.",
             bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=360, justify="left",
         ).pack(anchor="w", padx=18, pady=(0, 14))
