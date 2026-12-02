@@ -1098,14 +1098,16 @@ def _selected_alarm_path(sound_id: str | None = None) -> Path:
 
 
 def _stop_audio_backend() -> None:
+    """Stop only the backend that actually owns the current alarm stream."""
     global _sound_playback_backend
-    if _sound_playback_backend == "pygame":
+    backend = _sound_playback_backend
+    _sound_playback_backend = None
+    if backend == "pygame":
         import pygame
         pygame.mixer.music.stop()
-    else:
+    elif backend == "winsound":
         import winsound
         winsound.PlaySound(None, 0)
-    _sound_playback_backend = None
 
 
 def _play_alarm_file(path: Path, seconds: float, kind: str) -> bool:
@@ -1116,6 +1118,11 @@ def _play_alarm_file(path: Path, seconds: float, kind: str) -> bool:
         try:
             if _sound_stop_timer is not None:
                 _sound_stop_timer.cancel()
+                _sound_stop_timer = None
+            # A preview may switch between the Windows WAV backend and pygame's
+            # MP3 stream. Stop the previous owner before starting the next one.
+            if _sound_playback_backend is not None:
+                _stop_audio_backend()
             if path.suffix.lower() == ".mp3":
                 import pygame
                 if not pygame.mixer.get_init():
