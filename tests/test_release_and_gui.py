@@ -59,6 +59,21 @@ class SystemTelemetryTests(unittest.TestCase):
         self.assertEqual(set(values), {"cpu", "memory", "disk"})
         self.assertTrue(all(isinstance(value, str) and value for value in values.values()))
 
+    def test_active_timer_count_reports_current_scheduler_state(self):
+        self.assertEqual(jarvis.get_active_timer_count(), 0)
+        timer = __import__("threading").Timer(60, lambda: None)
+        with jarvis._timer_lock:
+            jarvis._active_timers.add(timer)
+        try:
+            self.assertEqual(jarvis.get_active_timer_count(), 0)
+            timer.start()
+            self.assertEqual(jarvis.get_active_timer_count(), 1)
+        finally:
+            timer.cancel()
+            timer.join(timeout=1)
+            with jarvis._timer_lock:
+                jarvis._active_timers.discard(timer)
+
     def test_command_centre_displays_live_telemetry_and_unavailable_fallback(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn("LIVE SYSTEM TELEMETRY", source)
