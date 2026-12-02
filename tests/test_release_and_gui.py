@@ -146,6 +146,14 @@ class GuiVisualDesignTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, source)
 
+    def test_ollama_startup_retries_only_transient_offline_states(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        worker = source[source.index("def _connection_check_worker"):source.index("def _start_connection_check")]
+        self.assertIn("for attempt in range(3)", worker)
+        self.assertIn('"Ollama offline" not in status[1]', worker)
+        self.assertIn('("connection_retry", attempt + 2)', worker)
+        self.assertIn('text=f"Retrying Ollama connection ({payload}/3)…"', source)
+
     def test_dashboard_collapses_quick_rail_on_narrow_windows(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn("def _adapt_layout", source)
