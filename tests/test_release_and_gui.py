@@ -89,6 +89,7 @@ class ComposerDraftTests(unittest.TestCase):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn("self.root.after(650, self._save_composer_draft)", source)
         self.assertIn("self._restore_composer_draft()", source)
+        self.assertIn('draft.count("\\n")', source)
         self.assertIn("Draft saved locally · not sent", source)
         self.assertIn('self._composer_draft_path(), "", max_length=assistant.MAX_INPUT_LENGTH', source)
         self.assertIn("self._save_composer_draft()", source)
