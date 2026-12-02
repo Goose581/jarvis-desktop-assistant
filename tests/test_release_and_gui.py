@@ -201,6 +201,7 @@ class GuiVisualDesignTests(unittest.TestCase):
     def test_focus_mode_expands_chat_and_hides_dashboard_panels(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn('command=self.toggle_focus_mode', source)
+        self.assertIn('self.root.bind("<Control-Shift-f>", lambda _event: self.toggle_focus_mode())', source)
         self.assertIn('self.hero_panel.grid_remove()', source)
         self.assertIn('collapse = self.focus_mode or self.root.winfo_width() < 1240', source)
         self.assertIn('text="Exit focus" if self.focus_mode else "Focus mode"', source)
