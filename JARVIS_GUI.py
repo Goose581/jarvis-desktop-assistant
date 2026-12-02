@@ -7,6 +7,8 @@ import json
 import os
 import platform
 import queue
+import shutil
+import time
 import sys
 import threading
 import uuid
@@ -44,6 +46,62 @@ SUCCESS = "#55E0A2"
 MAX_DISPLAY_MESSAGES = 120
 MAX_TRANSCRIPT_MESSAGES = 2000
 MAX_EVENTS_PER_TICK = 100
+
+def _read_windows_system_telemetry() -> dict[str, str]:
+    """Read live CPU, memory and disk figures; unavailable data stays explicit."""
+    result = {"cpu": "Unavailable", "memory": "Unavailable", "disk": "Unavailable"}
+    if os.name != "nt":
+        return result
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class FILETIME(ctypes.Structure):
+            _fields_ = [("dwLowDateTime", wintypes.DWORD), ("dwHighDateTime", wintypes.DWORD)]
+
+        def filetime_value(value: FILETIME) -> int:
+            return (value.dwHighDateTime << 32) | value.dwLowDateTime
+
+        idle_a, kernel_a, user_a = FILETIME(), FILETIME(), FILETIME()
+        idle_b, kernel_b, user_b = FILETIME(), FILETIME(), FILETIME()
+        get_times = ctypes.windll.kernel32.GetSystemTimes
+        if get_times(ctypes.byref(idle_a), ctypes.byref(kernel_a), ctypes.byref(user_a)):
+            time.sleep(0.25)
+            if get_times(ctypes.byref(idle_b), ctypes.byref(kernel_b), ctypes.byref(user_b)):
+                idle_delta = filetime_value(idle_b) - filetime_value(idle_a)
+                total_delta = (
+                    filetime_value(kernel_b) - filetime_value(kernel_a)
+                    + filetime_value(user_b) - filetime_value(user_a)
+                )
+                if total_delta > 0:
+                    percent = max(0.0, min(100.0, (1 - idle_delta / total_delta) * 100))
+                    result["cpu"] = f"{percent:.0f}%"
+
+        class MEMORYSTATUSEX(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", wintypes.DWORD), ("dwMemoryLoad", wintypes.DWORD),
+                ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        memory = MEMORYSTATUSEX()
+        memory.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)) and memory.ullTotalPhys:
+            used = memory.ullTotalPhys - memory.ullAvailPhys
+            gib = 1024 ** 3
+            result["memory"] = f"{used / gib:.1f} / {memory.ullTotalPhys / gib:.1f} GB ({memory.dwMemoryLoad}%)"
+
+        drive = Path.home().anchor or "C:\\"
+        disk = shutil.disk_usage(drive)
+        gib = 1024 ** 3
+        result["disk"] = f"{disk.free / gib:.0f} GB free / {disk.total / gib:.0f} GB"
+    except Exception as error:
+        assistant.log_error("Could not read live Windows system telemetry.", error)
+    return result
+
+
 
 
 # Built-in palettes share semantic colour roles so the entire desktop app,
@@ -254,6 +312,8 @@ class JarvisApp:
         self.root.after(100, self._drain_events)
         self.root.after(250, self._start_connection_check)
         self.root.after(4000, self._poll_reminders)
+        self.root.after(900, self._refresh_system_telemetry)
+        self.root.after(30_000, self._start_connection_check)
         self.input.focus_set()
 
     def _walk_widgets(self, parent: tk.Misc):
@@ -631,10 +691,21 @@ class JarvisApp:
                  font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(13, 6))
         snapshot = tk.Frame(rail, bg="#0D233A", highlightbackground="#1A3F5B", highlightthickness=1)
         snapshot.pack(fill="x")
-        self.snapshot_model_value = self._snapshot_line(snapshot, "AI MODEL", assistant.get_model_name(), ACCENT)
-        self.snapshot_context_value = self._snapshot_line(snapshot, "CONTEXT", f"{assistant.get_num_ctx():,} tokens", TEXT)
-        self._snapshot_line(snapshot, "PROCESSING", "On this device", "#8BC8F3")
-        self.snapshot_ollama_value = self._snapshot_line(snapshot, "OLLAMA", "Checking…", MUTED)
+        tk.Label(snapshot, text="LIVE SYSTEM TELEMETRY", bg="#0D233A", fg=ACCENT,
+                 font=("Segoe UI", 7, "bold")).pack(anchor="w", padx=10, pady=(9, 3))
+        self.snapshot_cpu_value = self._snapshot_line(snapshot, "CPU USAGE", "Reading…", TEXT)
+        self.snapshot_memory_value = self._snapshot_line(snapshot, "MEMORY", "Reading…", TEXT)
+        self.snapshot_disk_value = self._snapshot_line(snapshot, "SYSTEM DRIVE", "Reading…", TEXT)
+        tk.Frame(snapshot, bg="#1A3A55", height=1).pack(fill="x", padx=9, pady=5)
+        self.snapshot_model_value = self._snapshot_line(snapshot, "ACTIVE MODEL", assistant.get_model_name(), ACCENT)
+        self.snapshot_context_value = self._snapshot_line(snapshot, "CONTEXT WINDOW", f"{assistant.get_num_ctx():,} tokens", TEXT)
+        self.snapshot_ollama_value = self._snapshot_line(snapshot, "OLLAMA CONNECTION", "Checking…", MUTED)
+        self.snapshot_voice_value = self._snapshot_line(
+            snapshot, "VOICE OUTPUT", "Enabled" if self.voice_var.get() else "Disabled",
+            SUCCESS if self.voice_var.get() else MUTED,
+        )
+        tk.Label(rail, text="Live figures are read from Windows. Unavailable values are never estimated.",
+                 bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=205, justify="left").pack(anchor="w", pady=(8, 0))
         tk.Label(rail, text="Tip: press Ctrl + K to open the Workspace.", bg=BG, fg=MUTED,
                  font=("Segoe UI", 8), wraplength=205, justify="left").pack(anchor="w", pady=(8, 0))
 
@@ -1107,6 +1178,11 @@ class JarvisApp:
                     self.busy = False
                     self.send_button.configure(state="normal", text="Send  ➤")
                     self.status_label.configure(text="Enter to send  •  Shift + Enter for a new line", fg=MUTED)
+                elif kind == "system_telemetry":
+                    values = payload if isinstance(payload, dict) else {}
+                    self.snapshot_cpu_value.configure(text=values.get("cpu", "Unavailable"))
+                    self.snapshot_memory_value.configure(text=values.get("memory", "Unavailable"))
+                    self.snapshot_disk_value.configure(text=values.get("disk", "Unavailable"))
                 elif kind == "connection_retry":
                     self.connection_label.configure(text=f"Retrying Ollama connection ({payload}/3)…", fg=MUTED)
                     self.snapshot_ollama_value.configure(text=f"Retrying ({payload}/3)…", fg=MUTED)
@@ -1320,6 +1396,11 @@ class JarvisApp:
 
     def toggle_voice(self) -> None:
         assistant.set_voice_enabled(self.voice_var.get())
+        if hasattr(self, "snapshot_voice_value"):
+            self.snapshot_voice_value.configure(
+                text="Enabled" if self.voice_var.get() else "Disabled",
+                fg=SUCCESS if self.voice_var.get() else MUTED,
+            )
         state = "on" if self.voice_var.get() else "off"
         self.status_label.configure(text=f"Voice responses turned {state}.", fg=ACCENT)
 
@@ -1970,6 +2051,28 @@ class JarvisApp:
         model_combo.focus_set()
         refresh_models()
         dialog.bind("<Return>", lambda _event: save_and_close())
+
+    def _refresh_system_telemetry(self) -> None:
+        """Refresh live hardware figures on a worker so the UI remains responsive."""
+        if self.closing:
+            return
+
+        def worker() -> None:
+            values = _read_windows_system_telemetry()
+            self.events.put(("system_telemetry", values))
+
+        thread = threading.Thread(target=worker, name="JARVIS-System-Telemetry", daemon=True)
+        try:
+            thread.start()
+        except RuntimeError as error:
+            assistant.log_error("Could not start system telemetry refresh.", error)
+            self.events.put(("system_telemetry", {
+                "cpu": "Unavailable", "memory": "Unavailable", "disk": "Unavailable",
+            }))
+        try:
+            self.root.after(5000, self._refresh_system_telemetry)
+        except tk.TclError:
+            self.closing = True
 
     def _start_connection_check(self) -> None:
         if self.closing:
