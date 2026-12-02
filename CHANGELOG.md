@@ -3,6 +3,8 @@
 - Fix MP3 alarm playback on systems where SDL_mixer reports an unknown stream duration (`0` or `-1`); valid MP3s are no longer rejected solely for that decoder limitation.
 - Ensure failed alarm starts and timer-scheduling errors stop any partially started audio backend and clear pending stop timers.
 - Add a regression test for MP3 playback when the decoder cannot report duration.
+- Make the Workspace tool catalogue reflow from two columns to one on narrow windows, with adaptive card text wrapping.
+- Add a regression test for responsive Workspace card layout.
 
 - Replace the placeholder lettermark in the GUI navigation rail with the generated J.A.R.V.I.S. brand artwork used by the Windows executable.
 - Add the same generated brand artwork to the main dashboard hero so the in-app identity matches the taskbar, executable and installer.
