@@ -412,6 +412,16 @@ class ConversationHistoryTests(unittest.TestCase):
                 self.assertIn(label, source)
         self.assertIn('"Jarvis.TNotebook.Tab"', source)
 
+    def test_diagnostics_panel_excludes_chat_content_and_exposes_log_actions(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn('text="Diagnostics", command=self.open_diagnostics', source)
+        self.assertIn("def _diagnostics_text", source)
+        self.assertIn("def open_diagnostics", source)
+        self.assertIn("Open log file", source)
+        self.assertIn("Copy diagnostics", source)
+        self.assertIn("does not include chat messages", source)
+        self.assertNotIn("self.transcript", source[source.index("def _diagnostics_text"):source.index("def open_diagnostics")])
+
     def test_retry_last_request_is_available_in_chat_toolbar(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn('text="Retry", command=self.retry_last_request', source)
