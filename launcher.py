@@ -87,12 +87,12 @@ def load_config(root: Path) -> dict:
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(temporary, config_path)
+            log("Migrated updater policy to require user approval before installing updates.")
         except OSError as error:
             temporary.unlink(missing_ok=True)
             # Fail closed for this launch even if the migration cannot be saved.
             config["auto_install"] = False
             log(f"Could not persist updater approval migration; automatic installation remains disabled: {error}")
-        log("Migrated updater policy to require user approval before installing updates.")
     return config
 
 
