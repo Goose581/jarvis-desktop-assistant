@@ -639,6 +639,7 @@ class JarvisApp:
         self.root.bind("<Control-n>", lambda _event: self.clear_chat())
         self.root.bind("<Control-s>", lambda _event: self.export_chat())
         self.root.bind("<Control-k>", lambda _event: self.open_workspace(focus_search=True))
+        self.root.bind("<Control-h>", lambda _event: self.open_conversation_history())
 
     def open_spotify_controls(self) -> None:
         """Open a compact Spotify remote using the app's current theme."""
