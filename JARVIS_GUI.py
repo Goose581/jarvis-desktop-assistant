@@ -84,6 +84,31 @@ def _store_composer_draft(path: Path, draft: str, *, max_length: int = 5000) -> 
         return False
 
 
+def _filter_command_palette(commands: list[tuple[str, Any]], query: str) -> list[tuple[str, Any]]:
+    """Return palette commands matching a case-insensitive query."""
+    needle = str(query).strip().casefold()
+    if not needle:
+        return list(commands)
+    return [item for item in commands if needle in str(item[0]).casefold()]
+
+
+def _conversation_export_payload(conversation_id: str, transcript: list[tuple[str, str]]) -> dict[str, Any]:
+    """Build a portable, versioned JSON export without internal prompts or tool state."""
+    messages = [
+        {"role": role, "content": str(content)}
+        for role, content in transcript
+        if role in {"user", "assistant"} and str(content).strip()
+    ]
+    return {
+        "format": "jarvis-conversation",
+        "format_version": 1,
+        "app_version": assistant.APP_VERSION,
+        "conversation_id": str(conversation_id),
+        "exported_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "messages": messages,
+    }
+
+
 def _read_windows_system_telemetry() -> dict[str, str]:
     """Read live CPU, memory and disk figures; unavailable data stays explicit."""
     result = {"cpu": "Unavailable", "memory": "Unavailable", "disk": "Unavailable"}
@@ -534,6 +559,9 @@ class JarvisApp:
         self._sidebar_button(sidebar, "✦   Explore Workspace", self.open_workspace)
         self._sidebar_button(sidebar, "＋   New conversation", self.clear_chat)
         self._sidebar_button(sidebar, "◷   Conversation history", self.open_conversation_history)
+        self._sidebar_button(sidebar, "▤   Quick Notes", self.open_notes_manager)
+        self._sidebar_button(sidebar, "◴   Reminders", self.open_reminders_manager)
+        self._sidebar_button(sidebar, "⌘   Command palette  Ctrl+K", self.open_command_palette)
         self._sidebar_button(sidebar, "⇧   Export conversation", self.export_chat)
 
         self._section_label(sidebar, "QUICK LAUNCH", top=24)
@@ -787,7 +815,7 @@ class JarvisApp:
         self.telemetry_refresh_button.pack(fill="x", padx=9, pady=(6, 9))
         tk.Label(
             rail,
-            text="Live figures come from Windows; unavailable values are never estimated. Tip: press Ctrl + K to open the Workspace.",
+            text="Live figures come from Windows; unavailable values are never estimated. Press Ctrl + K for the command palette.",
             bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=205, justify="left",
         ).pack(anchor="w", pady=(8, 0))
 
@@ -825,7 +853,7 @@ class JarvisApp:
         self.root.bind("<Control-l>", lambda _event: self.clear_chat())
         self.root.bind("<Control-n>", lambda _event: self.clear_chat())
         self.root.bind("<Control-s>", lambda _event: self.export_chat())
-        self.root.bind("<Control-k>", lambda _event: self.open_workspace(focus_search=True))
+        self.root.bind("<Control-k>", lambda _event: self.open_command_palette())
         self.root.bind("<Control-h>", lambda _event: self.open_conversation_history())
         self.root.bind("<Control-Shift-f>", lambda _event: self.toggle_focus_mode())
         self.root.bind("<Configure>", self._adapt_layout, add="+")
@@ -1642,8 +1670,10 @@ class JarvisApp:
         try:
             first_user = next((message for role, message in self.transcript if role == "user"), "New conversation")
             title = " ".join(first_user.split())[:64] or "New conversation"
+            previous = next((item for item in self.saved_conversations if item.get("id") == self.conversation_id), {})
             record = {
                 "id": self.conversation_id,
+                "pinned": bool(previous.get("pinned", False)),
                 "title": title,
                 "updated_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
                 "transcript": [[role, message] for role, message in self.transcript[-MAX_TRANSCRIPT_MESSAGES:]],
@@ -1691,7 +1721,9 @@ class JarvisApp:
                              selectforeground=TEXT, relief="flat", highlightthickness=1,
                              highlightbackground=BORDER, font=("Segoe UI", 10), activestyle="none")
         listing.pack(fill="both", expand=True, padx=18, pady=(0, 12))
-        records = list(reversed(self.saved_conversations))
+        pinned_records = [item for item in reversed(self.saved_conversations) if item.get("pinned")]
+        recent_records = [item for item in reversed(self.saved_conversations) if not item.get("pinned")]
+        records = pinned_records + recent_records
         visible_records: list[dict[str, Any]] = []
 
         def render_history(*_args) -> None:
@@ -1711,7 +1743,8 @@ class JarvisApp:
                     continue
                 visible_records.append(item)
                 stamp = str(item.get("updated_at", "")).replace("T", " ")[:16]
-                listing.insert("end", f"{title}   ·   {stamp}")
+                marker = "★ " if item.get("pinned") else ""
+                listing.insert("end", f"{marker}{title}   ·   {stamp}")
             if visible_records:
                 listing.selection_set(0)
             else:
@@ -1719,6 +1752,27 @@ class JarvisApp:
 
         render_history()
         search_var.trace_add("write", render_history)
+
+        def toggle_pin() -> None:
+            selection = listing.curselection()
+            if not selection or not visible_records:
+                return
+            record = visible_records[selection[0]]
+            record["pinned"] = not bool(record.get("pinned"))
+            try:
+                path = self._conversation_store_path()
+                encoded = json.dumps({"conversations": self.saved_conversations}, ensure_ascii=False)
+                temporary = path.with_suffix(".json.tmp")
+                temporary.write_text(encoded, encoding="utf-8")
+                temporary.replace(path)
+                self.status_label.configure(
+                    text=("Conversation pinned." if record["pinned"] else "Conversation unpinned."),
+                    fg=ACCENT,
+                )
+                render_history()
+            except (OSError, TypeError, ValueError) as error:
+                assistant.log_error("Could not update the pinned conversation.", error)
+                messagebox.showerror("History update failed", str(error), parent=window)
 
         def restore_selected(_event=None) -> None:
             selection = listing.curselection()
@@ -1748,6 +1802,9 @@ class JarvisApp:
         listing.bind("<Double-Button-1>", restore_selected)
         actions = tk.Frame(window, bg=BG)
         actions.pack(fill="x", padx=18, pady=(0, 16))
+        tk.Button(actions, text="Pin / Unpin", command=toggle_pin, bg=PANEL_LIGHT, fg=TEXT,
+                  activebackground=BLUE_DARK, relief="flat", bd=0, padx=12, pady=8,
+                  font=("Segoe UI", 9, "bold"), cursor="hand2").pack(side="left")
         tk.Button(actions, text="Open conversation", command=restore_selected, bg=ACCENT, fg="#06202C",
                   activebackground="#73F3E7", relief="flat", bd=0, padx=14, pady=8,
                   font=("Segoe UI", 9, "bold"), cursor="hand2").pack(side="right")
@@ -1773,26 +1830,246 @@ class JarvisApp:
         self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
         self.add_message("assistant", "New conversation started. How can I help?")
 
+    def open_command_palette(self) -> None:
+        """Show searchable keyboard-first shortcuts for the main app actions."""
+        window = tk.Toplevel(self.root)
+        window.title("J.A.R.V.I.S. — Command palette")
+        window.geometry("540x470")
+        window.minsize(420, 320)
+        window.configure(bg=BG)
+        window.transient(self.root)
+        window.grab_set()
+        tk.Label(window, text="COMMAND PALETTE", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=18, pady=(18, 8))
+        query = tk.StringVar()
+        entry = tk.Entry(window, textvariable=query, bg=PANEL_LIGHT, fg=TEXT,
+                         insertbackground=TEXT, relief="flat", font=("Segoe UI", 11))
+        entry.pack(fill="x", padx=18, pady=(0, 12), ipady=8)
+        listing = tk.Listbox(window, bg=PANEL, fg=TEXT, selectbackground=BLUE_DARK,
+                             selectforeground=TEXT, relief="flat", highlightthickness=1,
+                             highlightbackground=BORDER, font=("Segoe UI", 10), activestyle="none")
+        listing.pack(fill="both", expand=True, padx=18, pady=(0, 16))
+        commands = [
+            ("New conversation", self.clear_chat),
+            ("Conversation history", self.open_conversation_history),
+            ("Quick Notes", self.open_notes_manager),
+            ("Reminders", self.open_reminders_manager),
+            ("Explore Workspace", lambda: self.open_workspace(focus_search=True)),
+            ("System diagnostics", self.open_diagnostics),
+            ("AI model manager", self.open_model_manager),
+            ("Assistant settings", self.open_settings),
+            ("Export conversation", self.export_chat),
+            ("Toggle Focus mode", self.toggle_focus_mode),
+        ]
+        visible: list[tuple[str, Any]] = []
+
+        def render(*_args) -> None:
+            visible[:] = _filter_command_palette(commands, query.get())
+            listing.delete(0, "end")
+            for label, _action in visible:
+                listing.insert("end", label)
+            if visible:
+                listing.selection_set(0)
+
+        def run_selected(_event=None) -> None:
+            selection = listing.curselection()
+            if not selection or not visible:
+                return
+            action = visible[selection[0]][1]
+            window.destroy()
+            action()
+
+        query.trace_add("write", render)
+        listing.bind("<Double-Button-1>", run_selected)
+        listing.bind("<Return>", run_selected)
+        entry.bind("<Return>", lambda _event: (run_selected() or "break"))
+        entry.bind("<Down>", lambda _event: (listing.focus_set(), listing.selection_set(0), "break"))
+        render()
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+        entry.focus_set()
+
+    def open_notes_manager(self) -> None:
+        """Manage persistent local text notes using the existing snippet store."""
+        manager = workspace.SnippetManager()
+        window = tk.Toplevel(self.root)
+        window.title("J.A.R.V.I.S. — Quick Notes")
+        window.geometry("760x540")
+        window.minsize(560, 400)
+        window.configure(bg=BG)
+        window.transient(self.root)
+        tk.Label(window, text="QUICK NOTES  ·  STORED LOCALLY", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=18, pady=(16, 8))
+        body = tk.Frame(window, bg=BG)
+        body.pack(fill="both", expand=True, padx=18, pady=(0, 12))
+        body.grid_columnconfigure(1, weight=1)
+        body.grid_rowconfigure(0, weight=1)
+        listing = tk.Listbox(body, width=24, bg=PANEL, fg=TEXT, selectbackground=BLUE_DARK,
+                             relief="flat", highlightthickness=1, highlightbackground=BORDER)
+        listing.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
+        editor = tk.Text(body, bg=PANEL_LIGHT, fg=TEXT, insertbackground=TEXT,
+                         wrap="word", relief="flat", font=("Segoe UI", 10), padx=10, pady=10)
+        editor.grid(row=0, column=1, sticky="nsew")
+        name_var = tk.StringVar()
+        name_entry = tk.Entry(window, textvariable=name_var, bg=PANEL_LIGHT, fg=TEXT,
+                              insertbackground=TEXT, relief="flat", font=("Segoe UI", 10))
+        name_entry.pack(fill="x", padx=18, pady=(0, 10), ipady=5)
+        records: list[dict[str, Any]] = []
+
+        def load_selected(_event=None) -> None:
+            selection = listing.curselection()
+            if not selection or selection[0] >= len(records):
+                return
+            item = records[selection[0]]
+            name_var.set(str(item.get("name", "")))
+            editor.delete("1.0", "end")
+            editor.insert("1.0", str(item.get("content", "")))
+
+        def refresh(select_name: str | None = None) -> None:
+            records[:] = sorted(manager.list(), key=lambda item: str(item.get("name", "")).casefold())
+            listing.delete(0, "end")
+            for item in records:
+                listing.insert("end", str(item.get("name", "Untitled")))
+            if select_name:
+                for index, item in enumerate(records):
+                    if item.get("name") == select_name.casefold():
+                        listing.selection_set(index)
+                        load_selected()
+                        break
+
+        def save_note() -> None:
+            try:
+                saved = manager.save(name_var.get(), editor.get("1.0", "end-1c"))
+                refresh(saved.get("name"))
+                status.configure(text="Note saved locally.", fg=SUCCESS)
+            except (OSError, ValueError) as error:
+                messagebox.showerror("Could not save note", str(error), parent=window)
+
+        def delete_note() -> None:
+            name = name_var.get().strip()
+            if name and manager.delete(name):
+                name_var.set("")
+                editor.delete("1.0", "end")
+                refresh()
+                status.configure(text="Note deleted.", fg=ACCENT)
+
+        listing.bind("<<ListboxSelect>>", load_selected)
+        actions = tk.Frame(window, bg=BG)
+        actions.pack(fill="x", padx=18, pady=(0, 6))
+        tk.Button(actions, text="New note", command=lambda: (name_var.set(""), editor.delete("1.0", "end"), name_entry.focus_set()),
+                  bg=PANEL_LIGHT, fg=TEXT, relief="flat", bd=0, padx=12, pady=8).pack(side="left")
+        tk.Button(actions, text="Delete", command=delete_note, bg=PANEL_LIGHT, fg=TEXT,
+                  relief="flat", bd=0, padx=12, pady=8).pack(side="left", padx=6)
+        tk.Button(actions, text="Save note", command=save_note, bg=ACCENT, fg="#06202C",
+                  relief="flat", bd=0, padx=14, pady=8).pack(side="right")
+        status = tk.Label(window, text="Notes stay on this PC and survive app updates.",
+                          bg=BG, fg=MUTED, font=("Segoe UI", 8))
+        status.pack(anchor="w", padx=18, pady=(0, 14))
+        refresh()
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+
+    def open_reminders_manager(self) -> None:
+        """Create, review and dismiss local reminders from a dedicated screen."""
+        manager = workspace.ReminderManager()
+        window = tk.Toplevel(self.root)
+        window.title("J.A.R.V.I.S. — Reminders")
+        window.geometry("650x480")
+        window.minsize(480, 360)
+        window.configure(bg=BG)
+        window.transient(self.root)
+        tk.Label(window, text="REMINDERS  ·  LOCAL TO THIS PC", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=18, pady=(16, 8))
+        title_var = tk.StringVar()
+        due_var = tk.StringVar(value=(datetime.datetime.now().astimezone() + datetime.timedelta(hours=1)).strftime("%Y-%m-%d %H:%M"))
+        tk.Entry(window, textvariable=title_var, bg=PANEL_LIGHT, fg=TEXT,
+                 insertbackground=TEXT, relief="flat", font=("Segoe UI", 10)).pack(fill="x", padx=18, pady=(0, 8), ipady=6)
+        tk.Entry(window, textvariable=due_var, bg=PANEL_LIGHT, fg=TEXT,
+                 insertbackground=TEXT, relief="flat", font=("Segoe UI", 10)).pack(fill="x", padx=18, pady=(0, 8), ipady=6)
+        tk.Label(window, text="Due date/time (local): YYYY-MM-DD HH:MM", bg=BG, fg=MUTED,
+                 font=("Segoe UI", 8)).pack(anchor="w", padx=18, pady=(0, 8))
+        listing = tk.Listbox(window, bg=PANEL, fg=TEXT, selectbackground=BLUE_DARK,
+                             relief="flat", highlightthickness=1, highlightbackground=BORDER)
+        listing.pack(fill="both", expand=True, padx=18, pady=(0, 10))
+        rows: list[dict[str, Any]] = []
+
+        def refresh() -> None:
+            rows[:] = sorted(manager.list(), key=lambda item: str(item.get("due", "")))
+            listing.delete(0, "end")
+            for item in rows:
+                state = "Done" if item.get("dismissed") else "Pending"
+                listing.insert("end", f"{state}  ·  {item.get('due', '')[:16]}  ·  {item.get('title', '')}")
+
+        def add_reminder() -> None:
+            try:
+                parsed = datetime.datetime.strptime(due_var.get().strip(), "%Y-%m-%d %H:%M")
+                local_due = parsed.astimezone().isoformat(timespec="minutes")
+                manager.add(title_var.get(), local_due)
+                title_var.set("")
+                refresh()
+                status.configure(text="Reminder saved. It will alert while J.A.R.V.I.S. is running.", fg=SUCCESS)
+            except (ValueError, OSError) as error:
+                messagebox.showerror("Invalid reminder", "Enter reminder text and a valid local date/time in YYYY-MM-DD HH:MM format.", parent=window)
+
+        def dismiss_selected() -> None:
+            selection = listing.curselection()
+            if selection and selection[0] < len(rows):
+                item = rows[selection[0]]
+                if not item.get("dismissed"):
+                    manager.dismiss(str(item["id"]))
+                    refresh()
+                    status.configure(text="Reminder dismissed.", fg=ACCENT)
+
+        def delete_selected() -> None:
+            selection = listing.curselection()
+            if selection and selection[0] < len(rows):
+                manager.store.delete(str(rows[selection[0]]["id"]))
+                refresh()
+                status.configure(text="Reminder deleted.", fg=ACCENT)
+
+        actions = tk.Frame(window, bg=BG)
+        actions.pack(fill="x", padx=18, pady=(0, 8))
+        tk.Button(actions, text="Add reminder", command=add_reminder, bg=ACCENT, fg="#06202C",
+                  relief="flat", bd=0, padx=14, pady=8).pack(side="left")
+        tk.Button(actions, text="Dismiss selected", command=dismiss_selected, bg=PANEL_LIGHT, fg=TEXT,
+                  relief="flat", bd=0, padx=12, pady=8).pack(side="left", padx=6)
+        tk.Button(actions, text="Delete selected", command=delete_selected, bg=PANEL_LIGHT, fg=TEXT,
+                  relief="flat", bd=0, padx=12, pady=8).pack(side="left")
+        status = tk.Label(window, text="Reminders are checked every 30 seconds while J.A.R.V.I.S. is open.",
+                          bg=BG, fg=MUTED, font=("Segoe UI", 8))
+        status.pack(anchor="w", padx=18, pady=(0, 12))
+        refresh()
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+
     def export_chat(self) -> None:
         if not self.history:
             return
         destination = filedialog.asksaveasfilename(
             title="Export J.A.R.V.I.S. conversation",
             defaultextension=".txt",
-            filetypes=[("Text files", "*.txt"), ("Markdown files", "*.md")],
-            initialfile="jarvis_conversation.txt",
+            filetypes=[("Markdown files", "*.md"), ("Text files", "*.txt"), ("JSON conversation", "*.json")],
+            initialfile="jarvis_conversation.md",
         )
         if not destination:
             return
-        lines = ["J.A.R.V.I.S. Conversation", "=" * 28, ""]
-        for role, raw_content in list(self.transcript):
-            if role not in {"user", "assistant"}:
-                continue
-            content = str(raw_content).strip()
-            if content:
-                lines.extend(["You" if role == "user" else "J.A.R.V.I.S.", content, ""])
+        suffix = Path(destination).suffix.casefold()
+        if suffix == ".json":
+            export_text = json.dumps(
+                _conversation_export_payload(self.conversation_id, self.transcript),
+                ensure_ascii=False, indent=2,
+            )
+        else:
+            markdown = suffix == ".md"
+            lines = ["# J.A.R.V.I.S. Conversation" if markdown else "J.A.R.V.I.S. Conversation",
+                     f"Exported: {datetime.datetime.now().astimezone().isoformat(timespec='seconds')}", ""]
+            for role, raw_content in list(self.transcript):
+                if role not in {"user", "assistant"}:
+                    continue
+                content = str(raw_content).strip()
+                if content:
+                    heading = "You" if role == "user" else "J.A.R.V.I.S."
+                    lines.extend([f"## {heading}" if markdown else heading, content, ""])
+            export_text = "\n".join(lines)
         try:
-            Path(destination).write_text("\n".join(lines), encoding="utf-8")
+            Path(destination).write_text(export_text, encoding="utf-8")
             self.status_label.configure(text=f"Conversation exported to {destination}", fg=ACCENT)
         except OSError as error:
             assistant.log_error("Conversation export failed.", error)
