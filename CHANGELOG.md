@@ -1,5 +1,6 @@
 ## v1.8.0 — GUI redesign and quality update
 - Add autosave and recovery for unsent chat drafts, stored locally in the J.A.R.V.I.S. user-data folder and restored into the composer after relaunch.
+- Show a local “Draft saved” indicator after the debounced write succeeds, and clear it when the composer is empty.
 - Debounce draft writes, cap saved text at the normal message limit, clear the saved draft after sending, and ignore corrupt or oversized draft files safely.
 - Add regression tests for multiline/Unicode draft recovery, empty-draft cleanup, input-size limits and invalid draft files.
 - Add a last-updated time to live hardware telemetry and include its timestamp in diagnostics so users can judge how fresh readings are.
