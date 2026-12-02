@@ -310,7 +310,10 @@ class GuiVisualDesignTests(unittest.TestCase):
         self.assertIn('command=self.toggle_focus_mode', source)
         self.assertIn('self.root.bind("<Control-Shift-f>", lambda _event: self.toggle_focus_mode())', source)
         self.assertIn('self.hero_panel.grid_remove()', source)
-        self.assertIn('collapse = self.focus_mode or self.root.winfo_width() < 1240', source)
+        self.assertIn("compact = window_width < 1240", source)
+        self.assertIn("collapse = self.focus_mode or compact", source)
+        self.assertIn("for button in self.compact_chat_buttons", source)
+        self.assertIn("self.chat_tools_more_button.pack(side=\"left\"", source)
         self.assertIn('text="Exit focus" if self.focus_mode else "Focus mode"', source)
 
     def test_focus_mode_toggle_updates_state_and_layout(self):
@@ -589,7 +592,8 @@ class ConversationHistoryTests(unittest.TestCase):
 
     def test_diagnostics_panel_excludes_chat_content_and_exposes_log_actions(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn('text="Diagnostics", command=self.open_diagnostics', source)
+        self.assertIn('("Diagnostics", self.open_diagnostics)', source)
+        self.assertIn('self.chat_tools_menu.add_command(label="Diagnostics", command=self.open_diagnostics)', source)
         self.assertIn("def _diagnostics_text", source)
         self.assertIn("def open_diagnostics", source)
         self.assertIn("Open log file", source)
@@ -599,7 +603,8 @@ class ConversationHistoryTests(unittest.TestCase):
 
     def test_retry_last_request_is_available_in_chat_toolbar(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn('text="Retry", command=self.retry_last_request', source)
+        self.assertIn('("Retry", self.retry_last_request)', source)
+        self.assertIn('self.chat_tools_menu.add_command(label="Retry last request", command=self.retry_last_request)', source)
         self.assertIn("def retry_last_request", source)
         self.assertIn("self.last_user_message = str(message)", source)
         self.assertIn("self.send_message()", source)
@@ -621,7 +626,8 @@ class ConversationHistoryTests(unittest.TestCase):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn("def open_conversation_history", source)
         self.assertIn('"◷   Conversation history", self.open_conversation_history', source)
-        self.assertIn('text="History", command=self.open_conversation_history', source)
+        self.assertIn('("History", self.open_conversation_history)', source)
+        self.assertIn('self.chat_tools_menu.add_command(label="Conversation history", command=self.open_conversation_history)', source)
         self.assertIn('"conversations.json"', source)
 
 
