@@ -1,5 +1,5 @@
 ## v1.8.0 — GUI redesign and quality update
-- Lower the minimum window size to 960×640 so the responsive layout can actually collapse its quick-launch rail on smaller displays; add `Ctrl+Shift+F` to toggle distraction-free Focus mode.
+- Lower the minimum window size to 1024×640 so the responsive layout can actually collapse its quick-launch rail on smaller displays; add `Ctrl+Shift+F` to toggle distraction-free Focus mode.
 
 - Replace the placeholder lettermark in the GUI navigation rail with the generated J.A.R.V.I.S. brand artwork used by the Windows executable.
 - Add the same generated brand artwork to the main dashboard hero so the in-app identity matches the taskbar, executable and installer.
