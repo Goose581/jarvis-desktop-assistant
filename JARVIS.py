@@ -1852,16 +1852,35 @@ def type_text(text: str = "", **kwargs: Any) -> str:
         import pyautogui
         import pyperclip
 
+        try:
+            previous_clipboard = pyperclip.paste()
+        except Exception:
+            previous_clipboard = None
         pyperclip.copy(text)
         if pyperclip.paste() != text:
-            return "I couldn't verify the clipboard contents, so I didn't paste anything."
+            # Clipboard managers can briefly lag behind a write; retry once
+            # before reporting a failure and avoid pasting unverified text.
+            time.sleep(0.08)
+            pyperclip.copy(text)
+            if pyperclip.paste() != text:
+                return "I couldn't verify the clipboard contents, so I didn't paste anything."
         speak("Click where you want the text. Pasting in three seconds.")
         time.sleep(3)
+        if pyperclip.paste() != text:
+            return "The clipboard changed before the paste, so I stopped to avoid pasting the wrong text."
         pyautogui.hotkey("ctrl", "v", interval=0.08)
         return f"Paste command sent for {len(text)} characters."
     except Exception as error:
         log_error("Text paste failed.", error)
         return f"Typing error: {error}"
+    finally:
+        # Restore the previous clipboard only if it still contains our text;
+        # never overwrite something the user copied during the countdown.
+        try:
+            if previous_clipboard is not None and pyperclip.paste() == text:
+                pyperclip.copy(previous_clipboard)
+        except Exception:
+            pass
 
 
 # ==========================================
