@@ -738,7 +738,7 @@ class JarvisApp:
         self.chat_canvas.bind("<Configure>", self._resize_message_frame)
         self.chat_canvas.bind_all("<MouseWheel>", self._on_mousewheel)
 
-        # Right-side command cards and a concise local-system summary.
+        # Right-side quick actions and a concise local-system monitor.
         rail = tk.Frame(body, bg=BG, width=232)
         self.quick_rail = rail
         rail.grid(row=0, column=1, sticky="nsew")
@@ -746,25 +746,25 @@ class JarvisApp:
         tk.Label(rail, text="QUICK LAUNCH", bg=BG, fg=MUTED,
                  font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(3, 9))
         quick_tiles = [
-            ("∑", "Calculator", "Calculate 12 + 2 × 3", "#163C67", "#69B6FF"),
-            ("⌕", "Web search", "Search the web for AI news", "#103C4A", ACCENT),
-            ("▤", "My notes", "Open my notes", "#173A57", "#87C7F6"),
-            ("◷", "One-minute timer", "Set a timer for 1 minute", "#153D50", "#64E6D9"),
-            ("◴", "Check the time", "What time is it?", "#163C67", "#69B6FF"),
-            ("♫", "Spotify controls", "__spotify_controls__", "#103C4A", ACCENT),
+            ("∑", "Calculator", "Calculate 12 + 2 × 3", "#69B6FF"),
+            ("⌕", "Web search", "Search the web for AI news", ACCENT),
+            ("▤", "My notes", "Open my notes", "#87C7F6"),
+            ("◷", "One-minute timer", "Set a timer for 1 minute", "#64E6D9"),
+            ("◴", "Check the time", "What time is it?", "#69B6FF"),
+            ("♫", "Spotify controls", "__spotify_controls__", ACCENT),
         ]
         quick_grid = tk.Frame(rail, bg=BG)
         quick_grid.pack(fill="x")
         quick_grid.grid_columnconfigure(0, weight=1, uniform="quick-tools")
         quick_grid.grid_columnconfigure(1, weight=1, uniform="quick-tools")
-        for index, (icon, label, command, tile_bg, icon_fg) in enumerate(quick_tiles):
+        for index, (icon, label, command, icon_fg) in enumerate(quick_tiles):
             row_index, column_index = divmod(index, 2)
             tile = tk.Frame(quick_grid, bg=BG, highlightthickness=0)
             tile.grid(row=row_index, column=column_index, sticky="ew",
                       padx=(0, 4) if column_index == 0 else (4, 0), pady=3)
             row = tk.Frame(tile, bg=BG)
             row.pack(fill="x", padx=5, pady=5)
-            icon_badge = tk.Label(row, text=icon, bg=tile_bg, fg=icon_fg,
+            icon_badge = tk.Label(row, text=icon, bg=BG, fg=icon_fg,
                                   font=("Segoe UI", 10, "bold"), width=2, pady=2)
             icon_badge.pack(side="left", padx=(0, 4))
             callback = self.open_spotify_controls if command == "__spotify_controls__" else (lambda value=command: self.use_quick_action(value))
