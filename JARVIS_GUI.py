@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
+import platform
 import queue
+import sys
 import threading
 import uuid
 import tkinter as tk
@@ -554,6 +557,9 @@ class JarvisApp:
                                              font=("Segoe UI", 7, "bold"))
         self.message_count_label.pack(side="left", padx=(0, 9))
         tk.Button(chat_tools, text="Export", command=self.export_chat, bg="#143451", fg=TEXT,
+                  activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
+                  font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left", padx=(0, 5))
+        tk.Button(chat_tools, text="Diagnostics", command=self.open_diagnostics, bg="#143451", fg=TEXT,
                   activebackground=BLUE_DARK, activeforeground=TEXT, relief="flat", bd=0,
                   font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left", padx=(0, 5))
         tk.Button(chat_tools, text="Retry", command=self.retry_last_request, bg="#143451", fg=TEXT,
@@ -1192,6 +1198,68 @@ class JarvisApp:
             self.queue_assistant_message(f"Something went wrong. Details were saved to {assistant.user_data_dir() / 'jarvis.log'}.")
         finally:
             self.events.put(("done", None))
+
+    def _diagnostics_text(self) -> str:
+        settings = assistant.load_settings()
+        log_path = assistant.user_data_dir() / "jarvis.log"
+        return "\\n".join((
+            f"J.A.R.V.I.S. version: {assistant.APP_VERSION}",
+            f"Operating system: {platform.platform()}",
+            f"Python: {sys.version.split()[0]}",
+            f"Selected Ollama model: {assistant.get_model_name()}",
+            f"Context window: {assistant.get_num_ctx():,}",
+            f"Theme: {self.theme_name}",
+            f"Timer alarm enabled: {bool(settings.get('timer_sound_enabled', True))}",
+            f"Timer alarm selection: {settings.get('timer_sound_id', 'classic')}",
+            f"Connection status: {self.connection_label.cget('text')}",
+            f"Log file: {log_path}",
+        ))
+
+    def open_diagnostics(self) -> None:
+        dialog = tk.Toplevel(self.root)
+        dialog.title("J.A.R.V.I.S. diagnostics")
+        dialog.configure(bg=BG)
+        dialog.geometry("680x500")
+        dialog.minsize(540, 380)
+        dialog.transient(self.root)
+        tk.Label(dialog, text="System diagnostics", bg=BG, fg=TEXT,
+                 font=("Segoe UI", 16, "bold")).pack(anchor="w", padx=18, pady=(18, 4))
+        tk.Label(dialog, text="Useful system details for troubleshooting. This summary does not include chat messages.",
+                 bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=620, justify="left").pack(anchor="w", padx=18, pady=(0, 12))
+        details = tk.Text(dialog, bg=PANEL, fg=TEXT, insertbackground=TEXT, relief="flat",
+                          wrap="word", font=("Consolas", 9), padx=12, pady=12, height=15)
+        details.pack(fill="both", expand=True, padx=18, pady=(0, 12))
+        details.insert("1.0", self._diagnostics_text())
+        details.configure(state="disabled")
+        actions = tk.Frame(dialog, bg=BG)
+        actions.pack(fill="x", padx=18, pady=(0, 18))
+
+        def copy_summary() -> None:
+            try:
+                self.root.clipboard_clear()
+                self.root.clipboard_append(self._diagnostics_text())
+                self.status_label.configure(text="Diagnostics summary copied. It contains system details, not chat messages.", fg=SUCCESS)
+            except tk.TclError as error:
+                assistant.log_error("Could not copy the diagnostics summary.", error)
+                messagebox.showerror("Copy failed", "Could not access the clipboard.", parent=dialog)
+
+        def open_log() -> None:
+            log_path = assistant.user_data_dir() / "jarvis.log"
+            try:
+                if not log_path.exists():
+                    log_path.write_text("J.A.R.V.I.S. log created for diagnostics.\\n", encoding="utf-8")
+                os.startfile(str(log_path))
+            except (OSError, AttributeError) as error:
+                assistant.log_error("Could not open the J.A.R.V.I.S. log file.", error)
+                messagebox.showerror("Could not open log", f"Open this file manually:\\n{log_path}", parent=dialog)
+
+        tk.Button(actions, text="Copy diagnostics", command=copy_summary, bg=ACCENT, fg="#07151B",
+                  relief="flat", padx=12, pady=7).pack(side="left")
+        tk.Button(actions, text="Open log file", command=open_log, bg=PANEL_LIGHT, fg=TEXT,
+                  relief="flat", padx=12, pady=7).pack(side="left", padx=(8, 0))
+        tk.Button(actions, text="Close", command=dialog.destroy, bg=PANEL_LIGHT, fg=TEXT,
+                  relief="flat", padx=12, pady=7).pack(side="right")
+        self._apply_theme_tree(dialog, THEMES[self.theme_name])
 
     def retry_last_request(self) -> None:
         """Put the previous user request back into the composer and resubmit it."""
