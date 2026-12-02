@@ -5,6 +5,7 @@
 - Add regression tests for multiline/Unicode draft recovery, empty-draft cleanup, input-size limits and invalid draft files.
 - Add a last-updated time to live hardware telemetry and include its timestamp in diagnostics so users can judge how fresh readings are.
 - Add a one-click telemetry refresh action, prevent overlapping refresh requests and keep the automatic five-second refresh schedule.
+- Compact the right-hand quick-launch and telemetry panels into a tighter layout to keep the live readings visible at common desktop window sizes.
 
 - Add a live System Telemetry panel using Windows CPU, physical-memory and system-drive APIs, refreshing every five seconds without blocking the interface.
 - Show the selected Ollama model, context window, checked connection state, voice-output setting and actual scheduled timer count.
