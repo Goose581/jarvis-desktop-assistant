@@ -320,16 +320,6 @@ class JarvisApp:
                 background=[("selected", palette["PANEL"])],
                 foreground=[("selected", palette["ACCENT"])],
             )
-            style.configure("Jarvis.TNotebook", background=palette["BG"], borderwidth=0)
-            style.configure(
-                "Jarvis.TNotebook.Tab", padding=(14, 9), background=palette["PANEL_LIGHT"],
-                foreground=palette["TEXT"], borderwidth=0, font=("Segoe UI", 9, "bold"),
-            )
-            style.map(
-                "Jarvis.TNotebook.Tab",
-                background=[("selected", palette["PANEL"])],
-                foreground=[("selected", palette["ACCENT"])],
-            )
             style.configure(
                 "Jarvis.TCombobox", fieldbackground=palette["PANEL_LIGHT"],
                 background=palette["PANEL_LIGHT"], foreground=palette["TEXT"],
@@ -535,7 +525,7 @@ class JarvisApp:
                  font=("Segoe UI", 8, "bold")).pack(anchor="w")
         tk.Label(hero_copy, text="Think. Create. Get things done.", bg="#0C2947", fg=TEXT,
                  font=("Segoe UI", 16, "bold")).pack(anchor="w", pady=(3, 2))
-        tk.Label(hero_copy, text="Powered locally by Ollama · Private by design · 25 built-in tools",
+        tk.Label(hero_copy, text="Powered locally by Ollama · Private by design · 30 built-in tools",
                  bg="#0C2947", fg="#A9C7DC", font=("Segoe UI", 9)).pack(anchor="w")
         hero_action = tk.Frame(hero, bg="#0C2947")
         hero_action.grid(row=0, column=1, sticky="e", padx=20)
@@ -1901,7 +1891,7 @@ class JarvisApp:
         top.pack(fill="x")
         tk.Label(top, text="Command Centre", bg=BG, fg=TEXT,
                  font=("Segoe UI", 23, "bold")).pack(side="left")
-        tk.Label(top, text="25 LOCAL TOOLS", bg=ACCENT_DARK, fg=ACCENT,
+        tk.Label(top, text="30 LOCAL TOOLS", bg=ACCENT_DARK, fg=ACCENT,
                  font=("Segoe UI", 8, "bold"), padx=10, pady=6).pack(side="right")
         tk.Label(header, text="Find a tool, filter by category, then launch an example directly in chat.",
                  bg=BG, fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w", pady=(5, 14))
@@ -1928,7 +1918,7 @@ class JarvisApp:
         content.pack(fill="both", expand=True, padx=24, pady=(0, 18))
         content.grid_rowconfigure(1, weight=1)
         content.grid_columnconfigure(0, weight=1)
-        count_label = tk.Label(content, text="25 tools available", bg=BG, fg=MUTED,
+        count_label = tk.Label(content, text=f"{len(workspace.FEATURE_CATALOG)} tools available", bg=BG, fg=MUTED,
                                font=("Segoe UI", 9, "bold"))
         count_label.grid(row=0, column=0, sticky="w", pady=(0, 10))
         grid_shell = tk.Frame(content, bg=BG)
@@ -1960,7 +1950,7 @@ class JarvisApp:
                        and (not query or query in " ".join((item["title"], item["description"], item["category"], item["keywords"])).casefold())]
             for child in cards_frame.winfo_children():
                 child.destroy()
-            count_label.configure(text=f"{len(matches)} of 25 tools shown")
+            count_label.configure(text=f"{len(matches)} of {len(workspace.FEATURE_CATALOG)} tools shown")
             if not matches:
                 tk.Label(cards_frame, text="No tools match that search. Try another phrase.",
                          bg=BG, fg=MUTED, font=("Segoe UI", 11)).pack(pady=40)
