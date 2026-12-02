@@ -1290,6 +1290,12 @@ def set_timer(seconds: float, label: str = "Timer") -> str:
     return f"I've set a {safe_label.lower()} for {format_duration(seconds)}."
 
 
+def get_active_timer_count() -> int:
+    """Return the number of currently scheduled, unfinished timers."""
+    with _timer_lock:
+        return sum(1 for timer in _active_timers if timer.is_alive())
+
+
 def cancel_timers(**kwargs: Any) -> str:
     with _timer_lock:
         timers = list(_active_timers)
