@@ -570,3 +570,31 @@ class V170ValidationTests(unittest.TestCase):
     def test_time_parser_ignores_unrelated_questions(self):
         for phrase in ("What is 12 + 2?", "What day was it 5 years ago?", "What time is the film?"):
             self.assertFalse(jarvis.is_time_request(phrase), phrase)
+
+
+class ProductivityStorageRegressionTests(unittest.TestCase):
+    def test_quick_notes_create_update_search_and_delete(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manager = ws.SnippetManager(Path(directory) / "notes.json")
+            created = manager.save("Project Notes", "First draft")
+            self.assertEqual(manager.get("project notes"), "First draft")
+            updated = manager.save("PROJECT NOTES", "Updated draft")
+            self.assertEqual(created["id"], updated["id"])
+            self.assertEqual(manager.get("Project Notes"), "Updated draft")
+            self.assertEqual(len(manager.list()), 1)
+            self.assertTrue(manager.delete("project notes"))
+            self.assertIsNone(manager.get("project notes"))
+            self.assertEqual(manager.list(), [])
+
+    def test_reminders_create_due_dismiss_and_persist(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "reminders.json"
+            manager = ws.ReminderManager(path)
+            due_time = (datetime.now().astimezone() - timedelta(minutes=1)).isoformat()
+            reminder = manager.add("Check the build", due_time)
+            self.assertEqual(len(manager.due()), 1)
+            self.assertEqual(manager.due()[0]["id"], reminder["id"])
+            self.assertTrue(manager.dismiss(reminder["id"]))
+            self.assertEqual(manager.due(), [])
+            reloaded = ws.ReminderManager(path)
+            self.assertTrue(reloaded.list()[0]["dismissed"])
