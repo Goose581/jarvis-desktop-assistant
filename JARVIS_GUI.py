@@ -1728,6 +1728,10 @@ class JarvisApp:
 
         def render_history(*_args) -> None:
             query = search_var.get().strip().casefold()
+            records[:] = (
+                [item for item in reversed(self.saved_conversations) if item.get("pinned")]
+                + [item for item in reversed(self.saved_conversations) if not item.get("pinned")]
+            )
             visible_records.clear()
             listing.delete(0, "end")
             for item in records:
