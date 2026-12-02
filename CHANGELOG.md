@@ -1,3 +1,9 @@
+## v1.7.1 — Updater safety hotfix
+
+- Existing v1.7.0 installations migrate their updater configuration to require explicit approval before installing updates.
+- The migration is saved before release checks and fails closed if the configuration cannot be written.
+- New installations ship with automatic installation disabled by default.
+
 ## v1.7.0 — Accurate clock, five new Workspace tools and custom icon
 
 - Time/date questions are answered locally from the Windows system clock, including seconds, weekday, calendar date and local timezone abbreviation; Ollama is not asked to estimate these facts.
