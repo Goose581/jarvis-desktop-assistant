@@ -131,6 +131,8 @@ class SystemTelemetryTests(unittest.TestCase):
         self.assertIn("GlobalMemoryStatusEx", source)
         self.assertIn("GetSystemTimes", source)
         self.assertIn("shutil.disk_usage", source)
+        self.assertIn('self.snapshot_updated_value = self._snapshot_line(snapshot, "LAST UPDATED"', source)
+        self.assertIn("self.system_telemetry_updated_at", source)
 
 
 class GuiShutdownTests(unittest.TestCase):
