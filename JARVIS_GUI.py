@@ -700,11 +700,11 @@ class JarvisApp:
             snapshot, "ACTIVE TIMERS", f"{assistant.get_active_timer_count()} scheduled", TEXT,
         )
         tk.Frame(snapshot, bg="#1A3A55", height=1).pack(fill="x", padx=9, pady=5)
-        self.snapshot_model_value = self._snapshot_line(snapshot, "ACTIVE MODEL", assistant.get_model_name(), ACCENT)
+        self.snapshot_model_value = self._snapshot_line(snapshot, "SELECTED MODEL", assistant.get_model_name(), ACCENT)
         self.snapshot_context_value = self._snapshot_line(snapshot, "CONTEXT WINDOW", f"{assistant.get_num_ctx():,} tokens", TEXT)
         self.snapshot_ollama_value = self._snapshot_line(snapshot, "OLLAMA CONNECTION", "Checking…", MUTED)
         self.snapshot_voice_value = self._snapshot_line(
-            snapshot, "VOICE OUTPUT", "Enabled" if self.voice_var.get() else "Disabled",
+            snapshot, "VOICE SETTING", "Enabled" if self.voice_var.get() else "Disabled",
             SUCCESS if self.voice_var.get() else MUTED,
         )
         tk.Label(rail, text="Live figures are read from Windows. Unavailable values are never estimated.",
