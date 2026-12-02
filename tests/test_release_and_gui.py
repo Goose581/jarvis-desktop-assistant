@@ -47,6 +47,21 @@ class UpdaterApprovalMigrationTests(unittest.TestCase):
             self.assertTrue(jarvis_launcher.auto_install_enabled(config))
 
 
+    def test_migration_write_failure_disables_auto_install_in_memory(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            config_path = root / "update_config.json"
+            config_path.write_text(
+                '{"github_repo":"Goose581/jarvis-desktop-assistant","auto_install":true}',
+                encoding="utf-8",
+            )
+            with patch("launcher.os.replace", side_effect=OSError("read-only")):
+                config = jarvis_launcher.load_config(root)
+            self.assertFalse(config["auto_install"])
+            self.assertTrue(config["approval_prompt_migrated"])
+            self.assertFalse(jarvis_launcher.auto_install_enabled(config))
+
+
 class ReleaseMetadataTests(unittest.TestCase):
     def test_release_versions_stay_in_sync(self):
         version = jarvis.APP_VERSION

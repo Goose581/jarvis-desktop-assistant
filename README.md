@@ -27,6 +27,11 @@
 - The redesigned settings, responsive dashboard behaviour and reliability tools are implemented on this branch. The broader visual overhaul and final quality pass still need work and Windows CI validation; this is not a finished v1.8.0 release.
 - The existing Windows launcher automatically checks the latest GitHub Release at startup. When a newer release contains both the update ZIP and SHA-256 file, it downloads the package, verifies the checksum, stages it, swaps the app folder with rollback protection, and relaunches J.A.R.V.I.S. If checking/downloading fails, the installed version still starts. Settings and Ollama model data remain in the per-user data folders.
 - To publish this release, set the GitHub tag and title to `v1.8.0` and attach the Windows update ZIP, checksum and setup executable after a successful Windows build.
+## v1.7.1 — Updater safety hotfix
+
+- Existing v1.7.0 installations must run the v1.7.1 setup installer once to replace the external launcher and migrate the updater setting. Application data and Ollama models remain in their per-user data folders.
+- After v1.7.1, startup update checks show an approval prompt; choosing **Not now** leaves the installed version unchanged.
+
 ## v1.6.4 — Automatic Ollama startup and connection recovery
 
 J.A.R.V.I.S. checks the local Ollama API during startup. If the API is unavailable and `OLLAMA_HOST` is local/default, it locates the installed `ollama.exe`, starts `ollama.exe serve` invisibly in the background, and retries for up to 12 seconds. The same readiness check runs before chat and model-manager operations so Ollama can recover if it is closed while J.A.R.V.I.S. remains open. Remote `OLLAMA_HOST` configurations are not overridden. See `OLLAMA_AUTOSTART.md` for diagnostics.
