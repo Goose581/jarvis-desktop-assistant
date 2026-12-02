@@ -622,9 +622,10 @@ class JarvisApp:
                  font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(13, 6))
         snapshot = tk.Frame(rail, bg="#0D233A", highlightbackground="#1A3F5B", highlightthickness=1)
         snapshot.pack(fill="x")
-        self._snapshot_line(snapshot, "AI MODEL", assistant.get_model_name(), ACCENT)
-        self._snapshot_line(snapshot, "CONTEXT", f"{assistant.get_num_ctx():,} tokens", TEXT)
+        self.snapshot_model_value = self._snapshot_line(snapshot, "AI MODEL", assistant.get_model_name(), ACCENT)
+        self.snapshot_context_value = self._snapshot_line(snapshot, "CONTEXT", f"{assistant.get_num_ctx():,} tokens", TEXT)
         self._snapshot_line(snapshot, "PROCESSING", "On this device", "#8BC8F3")
+        self.snapshot_ollama_value = self._snapshot_line(snapshot, "OLLAMA", "Checking…", MUTED)
         tk.Label(rail, text="Tip: press Ctrl + K to open the Workspace.", bg=BG, fg=MUTED,
                  font=("Segoe UI", 8), wraplength=205, justify="left").pack(anchor="w", pady=(8, 0))
 
@@ -893,12 +894,14 @@ class JarvisApp:
                   padx=13, pady=8, cursor="hand2").pack(side="left")
 
     @staticmethod
-    def _snapshot_line(parent: tk.Widget, label: str, value: str, value_color: str) -> None:
+    def _snapshot_line(parent: tk.Widget, label: str, value: str, value_color: str) -> tk.Label:
         row = tk.Frame(parent, bg="#0D233A")
         row.pack(fill="x", padx=11, pady=6)
         tk.Label(row, text=label, bg="#0D233A", fg="#6F93AC", font=("Segoe UI", 7, "bold")).pack(anchor="w")
-        tk.Label(row, text=value, bg="#0D233A", fg=value_color,
-                 font=("Segoe UI", 9, "bold"), wraplength=185, justify="left").pack(anchor="w", pady=(2, 0))
+        value_label = tk.Label(row, text=value, bg="#0D233A", fg=value_color,
+                               font=("Segoe UI", 9, "bold"), wraplength=185, justify="left")
+        value_label.pack(anchor="w", pady=(2, 0))
+        return value_label
 
     def _sidebar_button(self, parent: tk.Widget, text: str, command, primary: bool = False, compact: bool = False) -> None:
         button = tk.Button(
@@ -1080,6 +1083,7 @@ class JarvisApp:
                     self.status_label.configure(text="Enter to send  •  Shift + Enter for a new line", fg=MUTED)
                 elif kind == "connection_retry":
                     self.connection_label.configure(text=f"Retrying Ollama connection ({payload}/3)…", fg=MUTED)
+                    self.snapshot_ollama_value.configure(text=f"Retrying ({payload}/3)…", fg=MUTED)
                 elif kind == "status":
                     ok, status_text = payload
                     palette = THEMES[self.theme_name]
@@ -1087,6 +1091,10 @@ class JarvisApp:
                         text=status_text,
                         fg=palette["SUCCESS"] if ok else palette["ERROR"],
                         bg=palette["STATUS_GOOD_BG"] if ok else palette["STATUS_BAD_BG"],
+                    )
+                    self.snapshot_ollama_value.configure(
+                        text="Connected · model ready" if ok else ("Model needs attention" if "Ollama online" in status_text else "Offline · see diagnostics"),
+                        fg=palette["SUCCESS"] if ok else palette["ERROR"],
                     )
                 elif kind == "model_list":
                     combo, hint, models, error_text = payload
@@ -1909,6 +1917,8 @@ class JarvisApp:
                 messagebox.showerror("Could not save settings", str(error), parent=dialog)
                 return
             self.model_label.configure(text=f"{chosen} · {context_size:,} token context · On-device")
+            self.snapshot_model_value.configure(text=chosen)
+            self.snapshot_context_value.configure(text=f"{context_size:,} tokens")
             dialog.destroy()
             self._start_connection_check()
 
