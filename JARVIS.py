@@ -178,7 +178,7 @@ def load_settings() -> dict[str, Any]:
             if isinstance(timer_sound, bool):
                 defaults["timer_sound_enabled"] = timer_sound
             sound_id = raw.get("timer_sound_id", "classic")
-            if isinstance(sound_id, str) and re.fullmatch(r"[a-z0-9_-]{1,48}", sound_id):
+            if isinstance(sound_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,48}", sound_id):
                 defaults["timer_sound_id"] = sound_id
         except FileNotFoundError:
             pass
@@ -197,7 +197,7 @@ def save_settings(**changes: Any) -> None:
         raise ValueError("voice_enabled must be a boolean.")
     if "timer_sound_enabled" in changes and not isinstance(changes["timer_sound_enabled"], bool):
         raise ValueError("timer_sound_enabled must be a boolean.")
-    if "timer_sound_id" in changes and (not isinstance(changes["timer_sound_id"], str) or not re.fullmatch(r"[a-z0-9_-]{1,48}", changes["timer_sound_id"])):
+    if "timer_sound_id" in changes and (not isinstance(changes["timer_sound_id"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", changes["timer_sound_id"])):
         raise ValueError("The selected alarm sound is invalid.")
     if "model" in changes:
         model = changes["model"]
