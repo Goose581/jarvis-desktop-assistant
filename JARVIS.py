@@ -1102,11 +1102,17 @@ def _mci_command(command: str) -> None:
     import ctypes
 
     winmm = ctypes.WinDLL("winmm")
+    send = winmm.mciSendStringW
+    send.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_void_p]
+    send.restype = ctypes.c_uint
+    get_error = winmm.mciGetErrorStringW
+    get_error.argtypes = [ctypes.c_uint, ctypes.c_wchar_p, ctypes.c_uint]
+    get_error.restype = ctypes.c_int
     response = ctypes.create_unicode_buffer(256)
-    result = winmm.mciSendStringW(command, response, len(response), 0)
+    result = send(command, response, len(response), None)
     if result:
         detail = ctypes.create_unicode_buffer(256)
-        winmm.mciGetErrorStringW(result, detail, len(detail))
+        get_error(result, detail, len(detail))
         message = detail.value or f"MCI error {result}"
         raise OSError(message)
 
@@ -1160,11 +1166,12 @@ def _stop_audio_backend() -> None:
         # MCI may already have closed itself after a Windows audio-device change.
         try:
             _mci_command("stop jarvis_alarm")
-        finally:
-            try:
-                _mci_command("close jarvis_alarm")
-            except OSError:
-                pass
+        except OSError:
+            pass
+        try:
+            _mci_command("close jarvis_alarm")
+        except OSError:
+            pass
 
 
 def _play_alarm_file(path: Path, seconds: float, kind: str) -> bool:
