@@ -1,3 +1,13 @@
+## v1.9.0 — Glass-tech interface refinement and alarm reliability
+
+- Refined the Command Centre with a distinctive midnight-navy, blue and turquoise visual identity, layered glass-inspired panes, restrained highlights and less box-like navigation and workspace surfaces.
+- Kept the interface J.A.R.V.I.S.-branded rather than imitating Apple's macOS visual language. The current Tkinter implementation uses layered colours and edge highlights; it does not claim to provide native backdrop blur or Windows acrylic.
+- Fixed imported alarm IDs containing uppercase letters so names such as `custom_My_Alarm_01` can be saved and restored.
+- Fixed the pygame MP3 playback fallback so it no longer calls the unsupported `pygame.mixer.music.get_length()` method before starting playback.
+- Added regression coverage for imported alarm ID persistence and MP3 playback through the pygame fallback.
+- Relaxed saved window geometry validation to accept smaller valid window sizes.
+- Updated application, launcher, installer, build and CI artifact metadata to v1.9.0.
+
 ## v1.8.0 — GUI refresh, reliability improvements and expanded alarm sounds
 
 - Added a keyboard-first command palette on Ctrl+K for searching and launching common J.A.R.V.I.S. actions.
