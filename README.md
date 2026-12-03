@@ -7,7 +7,7 @@
 - Added regression coverage for imported alarm ID persistence and MP3 playback through the pygame fallback.
 - Relaxed saved window geometry validation to accept smaller valid window sizes.
 - Updated application, launcher, installer, build and CI artifact metadata to v1.9.0.
-- When approved and after the Windows build and packaged-app checks pass, publish using the GitHub tag and title `v1.9.0` with the verified update ZIP, SHA-256 checksum and setup installer.
+- When approved and after the Windows build and packaged-app checks pass, publish by setting the GitHub tag and title to `v1.9.0` with the verified update ZIP, SHA-256 checksum and setup installer.
 
 ## v1.8.0 — GUI refresh, reliability improvements and expanded alarm sounds
 
