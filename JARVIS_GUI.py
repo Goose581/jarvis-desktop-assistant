@@ -2452,8 +2452,10 @@ class JarvisApp:
             sound_id = alarm_label_to_id.get(alarm_var.get())
             if not sound_id:
                 messagebox.showwarning("Choose an alarm", "Select an alarm sound first.", parent=dialog)
-            elif not assistant.preview_timer_alarm_sound(sound_id):
+            elif assistant.get_active_timer_count():
                 messagebox.showinfo("Preview unavailable", "Previews are paused while a timer is counting down or an alarm is playing.", parent=dialog)
+            elif not assistant.preview_timer_alarm_sound(sound_id):
+                messagebox.showerror("Preview failed", "J.A.R.V.I.S. could not start this audio file. Check the MP3 and see the application log for playback details.", parent=dialog)
 
         def import_alarm() -> None:
             filename = filedialog.askopenfilename(parent=dialog, title="Import a timer alarm", filetypes=[("Audio files", "*.wav *.mp3"), ("WAV audio", "*.wav"), ("MP3 audio", "*.mp3")])
