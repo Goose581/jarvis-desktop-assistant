@@ -1304,9 +1304,11 @@ def set_timer(seconds: float, label: str = "Timer") -> str:
     deadline = time.monotonic() + seconds
     holder: dict[str, threading.Timer] = {}
 
+    completion_message = f"Your {safe_label} has finished."
+
     def announce_finished() -> None:
         try:
-            speak(f"Your {safe_label} has finished.")
+            speak(completion_message)
         except Exception as error:
             log_error("Timer completion announcement failed.", error)
 
@@ -1318,8 +1320,19 @@ def set_timer(seconds: float, label: str = "Timer") -> str:
             if timer is not None:
                 _active_timers.discard(timer)
 
+        # Timer callbacks run on a worker thread. Queue the visible message
+        # through the GUI callback rather than touching Tk from this thread.
+        callback = ui_message_callback
+        if callback is not None:
+            try:
+                callback(completion_message)
+            except Exception as error:
+                log_error("Could not display the timer completion message.", error)
+
         try:
-            alarm_started = play_timer_sound()
+            # The user-enabled preference is checked in the UI; force playback
+            # here so a stale in-memory setting cannot silently suppress it.
+            alarm_started = play_timer_sound(force=True)
         except Exception as error:
             log_error("Timer completion sound failed.", error)
             alarm_started = False
