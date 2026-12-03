@@ -1097,6 +1097,54 @@ def _selected_alarm_path(sound_id: str | None = None) -> Path:
     return _selected_alarm_path("classic")
 
 
+def _mci_command(command: str) -> None:
+    """Send a Unicode command to Windows Media Control Interface (MCI)."""
+    import ctypes
+
+    winmm = ctypes.WinDLL("winmm")
+    response = ctypes.create_unicode_buffer(256)
+    result = winmm.mciSendStringW(command, response, len(response), 0)
+    if result:
+        detail = ctypes.create_unicode_buffer(256)
+        winmm.mciGetErrorStringW(result, detail, len(detail))
+        message = detail.value or f"MCI error {result}"
+        raise OSError(message)
+
+
+def _play_mp3_with_mci(path: Path) -> None:
+    """Play MP3 using Windows' native media backend, independent of SDL codecs."""
+    # Close a stale alias left by an interrupted previous playback.
+    try:
+        _mci_command("close jarvis_alarm")
+    except OSError:
+        pass
+    quoted_path = str(path.resolve()).replace('"', '')
+    _mci_command(f'open "{quoted_path}" type mpegvideo alias jarvis_alarm')
+    try:
+        _mci_command("play jarvis_alarm repeat")
+    except Exception:
+        try:
+            _mci_command("close jarvis_alarm")
+        except OSError:
+            pass
+        raise
+
+
+def _play_mp3_with_pygame(path: Path) -> None:
+    """Fallback MP3 player for Windows builds where MCI cannot decode the file."""
+    import pygame
+
+    if not pygame.mixer.get_init():
+        pygame.mixer.init()
+    pygame.mixer.music.load(str(path))
+    duration = pygame.mixer.music.get_length()
+    if duration > 0 and duration < 0.25:
+        raise ValueError("MP3 audio must be at least 0.25 seconds long.")
+    if duration > 60:
+        raise ValueError("MP3 audio must be no longer than 60 seconds.")
+    pygame.mixer.music.play(loops=-1)
+
+
 def _stop_audio_backend() -> None:
     """Stop only the backend that actually owns the current alarm stream."""
     global _sound_playback_backend
@@ -1108,6 +1156,15 @@ def _stop_audio_backend() -> None:
     elif backend == "winsound":
         import winsound
         winsound.PlaySound(None, 0)
+    elif backend == "mci":
+        # MCI may already have closed itself after a Windows audio-device change.
+        try:
+            _mci_command("stop jarvis_alarm")
+        finally:
+            try:
+                _mci_command("close jarvis_alarm")
+            except OSError:
+                pass
 
 
 def _play_alarm_file(path: Path, seconds: float, kind: str) -> bool:
@@ -1124,20 +1181,20 @@ def _play_alarm_file(path: Path, seconds: float, kind: str) -> bool:
             if _sound_playback_backend is not None:
                 _stop_audio_backend()
             if path.suffix.lower() == ".mp3":
-                import pygame
-                if not pygame.mixer.get_init():
-                    pygame.mixer.init()
-                # Some SDL_mixer/MP3 decoder combinations report 0 or -1
-                # for get_length() even after a valid stream has loaded. Treat
-                # those values as unknown rather than rejecting playable MP3s.
-                pygame.mixer.music.load(str(path))
-                duration = pygame.mixer.music.get_length()
-                if duration > 0 and duration < 0.25:
-                    raise ValueError("MP3 audio must be at least 0.25 seconds long.")
-                if duration > 60:
-                    raise ValueError("MP3 audio must be no longer than 60 seconds.")
-                _sound_playback_backend = "pygame"
-                pygame.mixer.music.play(loops=-1)
+                # Prefer Windows' built-in MP3 decoder. This avoids relying on
+                # SDL_mixer codec support being present in a PyInstaller build.
+                try:
+                    _play_mp3_with_mci(path)
+                    _sound_playback_backend = "mci"
+                except Exception as mci_error:
+                    try:
+                        _play_mp3_with_pygame(path)
+                        _sound_playback_backend = "pygame"
+                    except Exception as pygame_error:
+                        raise RuntimeError(
+                            "MP3 playback failed with both Windows Media Control "
+                            f"({mci_error}) and pygame ({pygame_error})."
+                        ) from pygame_error
             else:
                 import winsound
                 winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP | winsound.SND_NODEFAULT)
