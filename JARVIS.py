@@ -1330,9 +1330,9 @@ def set_timer(seconds: float, label: str = "Timer") -> str:
                 log_error("Could not display the timer completion message.", error)
 
         try:
-            # The user-enabled preference is checked in the UI; force playback
-            # here so a stale in-memory setting cannot silently suppress it.
-            alarm_started = play_timer_sound(force=True)
+            # Respect the saved sound preference; failures are logged by
+            # play_timer_sound while disabled sound remains intentionally silent.
+            alarm_started = play_timer_sound()
         except Exception as error:
             log_error("Timer completion sound failed.", error)
             alarm_started = False
