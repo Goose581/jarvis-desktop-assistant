@@ -521,11 +521,11 @@ class JarvisApp:
         self.root.grid_columnconfigure(1, weight=1)
 
         # Left navigation rail.
-        sidebar = tk.Frame(self.root, bg=BG, width=204, highlightthickness=0)
+        sidebar = tk.Frame(self.root, bg=SIDEBAR, width=204, highlightthickness=1, highlightbackground=THEMES["midnight"]["SIDEBAR_BORDER"])
         sidebar.grid(row=0, column=0, sticky="nsew")
         sidebar.grid_propagate(False)
 
-        brand = tk.Frame(sidebar, bg=BG)
+        brand = tk.Frame(sidebar, bg=SIDEBAR)
         brand.pack(fill="x", padx=20, pady=(24, 18))
         # Use the exact generated brand artwork used by the Windows executable.
         # Keep a reference on the app so Tkinter does not garbage-collect the image.
@@ -536,22 +536,22 @@ class JarvisApp:
                 with Image.open(brand_icon_path) as source_logo:
                     logo = source_logo.convert("RGBA").resize((48, 48), Image.Resampling.LANCZOS)
                 self.brand_logo_image = ImageTk.PhotoImage(logo)
-                tk.Label(brand, image=self.brand_logo_image, bg=BG, bd=0).pack(
+                tk.Label(brand, image=self.brand_logo_image, bg=SIDEBAR, bd=0).pack(
                     side="left", padx=(0, 11)
                 )
             except (OSError, ValueError, tk.TclError):
                 self.brand_logo_image = None
         if self.brand_logo_image is None:
-            brand_icon = tk.Canvas(brand, width=48, height=48, bg=BG, highlightthickness=0)
+            brand_icon = tk.Canvas(brand, width=48, height=48, bg=SIDEBAR, highlightthickness=0)
             brand_icon.pack(side="left", padx=(0, 11))
             brand_icon.create_oval(3, 3, 45, 45, fill="#103E59", outline=ACCENT, width=2)
             brand_icon.create_oval(10, 10, 38, 38, outline=BLUE, width=1)
             brand_icon.create_text(24, 24, text="J", fill=TEXT, font=("Segoe UI", 18, "bold"))
-        brand_text = tk.Frame(brand, bg=BG)
+        brand_text = tk.Frame(brand, bg=SIDEBAR)
         brand_text.pack(side="left", fill="y", expand=True)
-        tk.Label(brand_text, text="J.A.R.V.I.S.", bg=BG, fg=TEXT,
+        tk.Label(brand_text, text="J.A.R.V.I.S.", bg=SIDEBAR, fg=TEXT,
                  font=("Segoe UI", 17, "bold")).pack(anchor="w", pady=(3, 0))
-        tk.Label(brand_text, text="DESKTOP INTELLIGENCE", bg=BG, fg=ACCENT,
+        tk.Label(brand_text, text="DESKTOP INTELLIGENCE", bg=SIDEBAR, fg=ACCENT,
                  font=("Segoe UI", 7, "bold")).pack(anchor="w", pady=(1, 0))
 
         self._section_label(sidebar, "YOUR SPACE", top=3)
@@ -565,21 +565,21 @@ class JarvisApp:
         self._sidebar_button(sidebar, "⇧   Export conversation", self.export_chat)
 
         # Pinned model / local status card at the bottom of the rail.
-        bottom = tk.Frame(sidebar, bg=BG)
+        bottom = tk.Frame(sidebar, bg=SIDEBAR)
         bottom.pack(side="bottom", fill="x", padx=15, pady=16)
         tk.Frame(bottom, bg="#1A3A55", height=1).pack(fill="x", pady=(0, 13))
-        core_card = tk.Frame(bottom, bg=BG, highlightthickness=0)
+        core_card = tk.Frame(bottom, bg=PANEL, highlightthickness=1, highlightbackground=BORDER)
         core_card.pack(fill="x", pady=(0, 10))
-        core_top = tk.Frame(core_card, bg=BG)
+        core_top = tk.Frame(core_card, bg=PANEL)
         core_top.pack(fill="x", padx=11, pady=(10, 4))
-        tk.Label(core_top, text="●", bg=BG, fg=SUCCESS, font=("Segoe UI", 9)).pack(side="left")
-        tk.Label(core_top, text="LOCAL AI CORE", bg=BG, fg=ACCENT,
+        tk.Label(core_top, text="●", bg=PANEL, fg=SUCCESS, font=("Segoe UI", 9)).pack(side="left")
+        tk.Label(core_top, text="LOCAL AI CORE", bg=PANEL, fg=ACCENT,
                  font=("Segoe UI", 8, "bold")).pack(side="left", padx=6)
-        tk.Label(core_card, text=assistant.get_model_name(), bg=BG, fg=TEXT,
+        tk.Label(core_card, text=assistant.get_model_name(), bg=PANEL, fg=TEXT,
                  font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=11)
         self.model_label = tk.Label(
             core_card, text=f"{assistant.get_num_ctx():,} token context · On-device",
-            bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=178, justify="left",
+            bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=178, justify="left",
         )
         self.model_label.pack(anchor="w", padx=11, pady=(3, 10))
         self._sidebar_button(bottom, "▦   AI model manager", self.open_model_manager, compact=True)
@@ -632,11 +632,11 @@ class JarvisApp:
         )
 
         # Wide hero strip, like a modern AI command dashboard.
-        hero = tk.Frame(main, bg=BG, highlightthickness=0)
+        hero = tk.Frame(main, bg=THEMES["midnight"]["HERO"], highlightthickness=1, highlightbackground=THEMES["midnight"]["HERO_BORDER"])
         self.hero_panel = hero
         hero.grid(row=1, column=0, sticky="ew", padx=26, pady=(0, 14))
         hero.grid_columnconfigure(0, weight=1)
-        hero_content = tk.Frame(hero, bg=BG)
+        hero_content = tk.Frame(hero, bg=THEMES["midnight"]["HERO"])
         hero_content.grid(row=0, column=0, sticky="w", padx=20, pady=12)
         self.hero_logo_image = None
         if Image is not None and ImageTk is not None:
@@ -649,7 +649,7 @@ class JarvisApp:
                 )
             except (OSError, ValueError, tk.TclError):
                 self.hero_logo_image = None
-        hero_copy = tk.Frame(hero_content, bg=BG)
+        hero_copy = tk.Frame(hero_content, bg=THEMES["midnight"]["HERO"])
         hero_copy.pack(side="left", fill="y", expand=True)
         tk.Label(hero_copy, text="YOUR PERSONAL AI IS READY", bg=BG, fg=ACCENT,
                  font=("Segoe UI", 8, "bold")).pack(anchor="w")
@@ -657,7 +657,7 @@ class JarvisApp:
                  font=("Segoe UI", 16, "bold")).pack(anchor="w", pady=(3, 2))
         tk.Label(hero_copy, text="Powered locally by Ollama · Private by design · 30 built-in tools",
                  bg=BG, fg="#A9C7DC", font=("Segoe UI", 9)).pack(anchor="w")
-        hero_action = tk.Frame(hero, bg=BG)
+        hero_action = tk.Frame(hero, bg=THEMES["midnight"]["HERO"])
         hero_action.grid(row=0, column=1, sticky="e", padx=20)
         self._pill_button(hero_action, "Explore tools  →", self.open_workspace, fill=ACCENT, ink="#06202C")
 
@@ -669,12 +669,12 @@ class JarvisApp:
         body.grid_columnconfigure(0, weight=1)
         body.grid_columnconfigure(1, minsize=232)
 
-        chat_card = tk.Frame(body, bg=BG, highlightthickness=0)
+        chat_card = tk.Frame(body, bg=THEMES["midnight"]["CHAT_PANEL"], highlightthickness=1, highlightbackground=THEMES["midnight"]["CHAT_DIVIDER"])
         self.chat_card = chat_card
         chat_card.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
         chat_card.grid_rowconfigure(2, weight=1)
         chat_card.grid_columnconfigure(0, weight=1)
-        chat_top = tk.Frame(chat_card, bg=BG)
+        chat_top = tk.Frame(chat_card, bg=THEMES["midnight"]["CHAT_PANEL"])
         chat_top.grid(row=0, column=0, sticky="ew", padx=17, pady=(12, 9))
         tk.Label(chat_top, text="Conversation", bg=BG, fg=TEXT,
                  font=("Segoe UI", 11, "bold")).pack(side="left")
@@ -719,7 +719,7 @@ class JarvisApp:
                   font=("Segoe UI", 8, "bold"), padx=9, pady=5, cursor="hand2").pack(side="left")
         tk.Frame(chat_card, bg=BG, height=1).grid(row=1, column=0, sticky="ew", padx=16)
 
-        chat_shell = tk.Frame(chat_card, bg=BG)
+        chat_shell = tk.Frame(chat_card, bg=THEMES["midnight"]["CHAT_PANEL"])
         chat_shell.grid(row=2, column=0, sticky="nsew", padx=7, pady=(5, 8))
         chat_shell.grid_rowconfigure(0, weight=1)
         chat_shell.grid_columnconfigure(0, weight=1)
@@ -739,7 +739,7 @@ class JarvisApp:
         self.chat_canvas.bind_all("<MouseWheel>", self._on_mousewheel)
 
         # Right-side quick actions and a concise local-system monitor.
-        rail = tk.Frame(body, bg=BG, width=232)
+        rail = tk.Frame(body, bg=SIDEBAR, width=232, highlightthickness=1, highlightbackground=THEMES["midnight"]["SIDEBAR_BORDER"])
         self.quick_rail = rail
         rail.grid(row=0, column=1, sticky="nsew")
         rail.grid_propagate(False)
@@ -776,7 +776,7 @@ class JarvisApp:
 
         tk.Label(rail, text="SYSTEM SNAPSHOT", bg=BG, fg=MUTED,
                  font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(13, 6))
-        snapshot = tk.Frame(rail, bg=BG, highlightthickness=0)
+        snapshot = tk.Frame(rail, bg=SIDEBAR, highlightthickness=0)
         snapshot.pack(fill="x")
         tk.Label(snapshot, text="LIVE SYSTEM", bg=BG, fg=ACCENT,
                  font=("Segoe UI", 7, "bold")).pack(anchor="w", padx=10, pady=(9, 3))
@@ -813,11 +813,11 @@ class JarvisApp:
         composer_outer = tk.Frame(main, bg=BG)
         composer_outer.grid(row=3, column=0, sticky="ew", padx=26, pady=(0, 17))
         composer_outer.grid_columnconfigure(0, weight=1)
-        composer = tk.Frame(composer_outer, bg="#102A40", highlightthickness=0)
+        composer = tk.Frame(composer_outer, bg=THEMES["midnight"]["COMPOSER"], highlightthickness=1, highlightbackground=THEMES["midnight"]["COMPOSER_BORDER"])
         composer.grid(row=0, column=0, sticky="ew")
         composer.grid_columnconfigure(0, weight=1)
         self.input = tk.Text(
-            composer, height=2, wrap="word", bg="#102A40", fg=TEXT,
+            composer, height=2, wrap="word", bg=THEMES["midnight"]["COMPOSER"], fg=TEXT,
             insertbackground=ACCENT, selectbackground=BLUE_DARK, relief="flat", borderwidth=0,
             highlightthickness=0, font=("Segoe UI", 10), padx=15, pady=12, undo=True,
         )
