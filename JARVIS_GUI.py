@@ -644,7 +644,7 @@ class JarvisApp:
                 with Image.open(brand_icon_path) as source_logo:
                     hero_logo = source_logo.convert("RGBA").resize((76, 76), Image.Resampling.LANCZOS)
                 self.hero_logo_image = ImageTk.PhotoImage(hero_logo)
-                tk.Label(hero_content, image=self.hero_logo_image, bg=BG, bd=0).pack(
+                tk.Label(hero_content, image=self.hero_logo_image, bg=THEMES["midnight"]["HERO"], bd=0).pack(
                     side="left", padx=(0, 18)
                 )
             except (OSError, ValueError, tk.TclError):
@@ -743,7 +743,7 @@ class JarvisApp:
         self.quick_rail = rail
         rail.grid(row=0, column=1, sticky="nsew")
         rail.grid_propagate(False)
-        tk.Label(rail, text="QUICK LAUNCH", bg=BG, fg=MUTED,
+        tk.Label(rail, text="QUICK LAUNCH", bg=SIDEBAR, fg=MUTED,
                  font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(3, 9))
         quick_tiles = [
             ("∑", "Calculator", "Calculate 12 + 2 × 3", "#69B6FF"),
@@ -753,28 +753,28 @@ class JarvisApp:
             ("◴", "Check the time", "What time is it?", "#69B6FF"),
             ("♫", "Spotify controls", "__spotify_controls__", ACCENT),
         ]
-        quick_grid = tk.Frame(rail, bg=BG)
+        quick_grid = tk.Frame(rail, bg=SIDEBAR)
         quick_grid.pack(fill="x")
         quick_grid.grid_columnconfigure(0, weight=1, uniform="quick-tools")
         quick_grid.grid_columnconfigure(1, weight=1, uniform="quick-tools")
         for index, (icon, label, command, icon_fg) in enumerate(quick_tiles):
             row_index, column_index = divmod(index, 2)
-            tile = tk.Frame(quick_grid, bg=BG, highlightthickness=0)
+            tile = tk.Frame(quick_grid, bg=SIDEBAR, highlightthickness=0)
             tile.grid(row=row_index, column=column_index, sticky="ew",
                       padx=(0, 4) if column_index == 0 else (4, 0), pady=3)
-            row = tk.Frame(tile, bg=BG)
+            row = tk.Frame(tile, bg=SIDEBAR)
             row.pack(fill="x", padx=5, pady=5)
-            icon_badge = tk.Label(row, text=icon, bg=BG, fg=icon_fg,
+            icon_badge = tk.Label(row, text=icon, bg=SIDEBAR, fg=icon_fg,
                                   font=("Segoe UI", 10, "bold"), width=2, pady=2)
             icon_badge.pack(side="left", padx=(0, 4))
             callback = self.open_spotify_controls if command == "__spotify_controls__" else (lambda value=command: self.use_quick_action(value))
             tk.Button(row, text=label, command=callback,
-                      bg=BG, fg=TEXT, activebackground=PANEL, activeforeground=ACCENT,
+                      bg=SIDEBAR, fg=TEXT, activebackground=PANEL, activeforeground=ACCENT,
                       relief="flat", bd=0, highlightthickness=0,
                       font=("Segoe UI", 8, "bold"), anchor="w", wraplength=76,
                       cursor="hand2").pack(side="left", fill="x", expand=True)
 
-        tk.Label(rail, text="SYSTEM SNAPSHOT", bg=BG, fg=MUTED,
+        tk.Label(rail, text="SYSTEM SNAPSHOT", bg=SIDEBAR, fg=MUTED,
                  font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(13, 6))
         snapshot = tk.Frame(rail, bg=SIDEBAR, highlightthickness=0)
         snapshot.pack(fill="x")
@@ -806,7 +806,7 @@ class JarvisApp:
         tk.Label(
             rail,
             text="Live Windows readings · Ctrl + K for commands",
-            bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=205, justify="left",
+            bg=SIDEBAR, fg=MUTED, font=("Segoe UI", 8), wraplength=205, justify="left",
         ).pack(anchor="w", pady=(8, 0))
 
         # Floating-style composer dock.
@@ -1089,7 +1089,8 @@ class JarvisApp:
             pass
 
     def _section_label(self, parent: tk.Widget, text: str, top: int = 0) -> None:
-        tk.Label(parent, text=text, bg=BG, fg="#6589A7", font=("Segoe UI", 7, "bold")).pack(
+        surface_bg = parent.cget("bg")
+        tk.Label(parent, text=text, bg=surface_bg, fg="#8FA9C2", font=("Segoe UI", 7, "bold")).pack(
             anchor="w", padx=22, pady=(top, 7)
         )
 
@@ -1117,14 +1118,15 @@ class JarvisApp:
     @staticmethod
     def _snapshot_line(parent: tk.Widget, label: str, value: str, value_color: str) -> tk.Label:
         """Render telemetry as a compact, open row instead of a stack of mini-cards."""
-        row = tk.Frame(parent, bg=BG)
+        surface_bg = parent.cget("bg")
+        row = tk.Frame(parent, bg=surface_bg)
         row.pack(fill="x", padx=8, pady=4)
         tk.Label(
-            row, text=label, bg=BG, fg="#6F93AC",
+            row, text=label, bg=surface_bg, fg="#8FA9C2",
             font=("Segoe UI", 7, "bold"), anchor="w",
         ).pack(side="left", fill="x", expand=True)
         value_label = tk.Label(
-            row, text=value, bg=BG, fg=value_color,
+            row, text=value, bg=surface_bg, fg=value_color,
             font=("Segoe UI", 8, "bold"), wraplength=132,
             justify="right", anchor="e",
         )
@@ -1134,13 +1136,13 @@ class JarvisApp:
     def _sidebar_button(self, parent: tk.Widget, text: str, command, primary: bool = False, compact: bool = False) -> None:
         button = tk.Button(
             parent, text=text, command=command, anchor="w",
-            bg="#0C2B40" if primary else BG,
+            bg="#14384B" if primary else parent.cget("bg"),
             fg=ACCENT if primary else MUTED,
             activebackground=PANEL, activeforeground=TEXT,
             font=("Segoe UI", 9, "bold" if primary else "normal"),
             relief="flat", bd=0, padx=12, pady=8 if compact else 10,
             cursor="hand2", highlightthickness=0,
-            highlightbackground=BG,
+            highlightbackground=SIDEBAR,
         )
         button.pack(fill="x", padx=12 if compact else 14, pady=3 if compact else 2)
 
