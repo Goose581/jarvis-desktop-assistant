@@ -34,6 +34,16 @@ class TimerSoundTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             jarvis.set_timer_sound_enabled(1, persist=False)
 
+    def test_imported_alarm_ids_with_uppercase_letters_persist(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "settings.json"
+            with patch.object(jarvis, "settings_path", return_value=path):
+                jarvis.save_settings(timer_sound_id="custom_My_Alarm_01")
+                self.assertEqual(
+                    jarvis.load_settings()["timer_sound_id"],
+                    "custom_My_Alarm_01",
+                )
+
     def test_timer_sound_can_be_disabled_without_playing(self):
         original = jarvis.timer_sound_enabled
         try:
