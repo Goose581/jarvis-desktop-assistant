@@ -44,6 +44,16 @@ class TimerSoundTests(unittest.TestCase):
                     "custom_My_Alarm_01",
                 )
 
+    def test_pygame_mp3_fallback_does_not_call_unsupported_get_length(self):
+        from types import SimpleNamespace
+        music = SimpleNamespace(load=Mock(), play=Mock())
+        mixer = SimpleNamespace(get_init=lambda: True, music=music)
+        fake_pygame = SimpleNamespace(mixer=mixer)
+        with patch.dict("sys.modules", {"pygame": fake_pygame}):
+            jarvis._play_mp3_with_pygame(Path("alarm.mp3"))
+        music.load.assert_called_once_with("alarm.mp3")
+        music.play.assert_called_once_with(loops=-1)
+
     def test_mp3_alarm_prefers_native_windows_player(self):
         from unittest.mock import Mock
         class RecordingTimer:
