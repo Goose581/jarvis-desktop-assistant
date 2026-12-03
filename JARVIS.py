@@ -127,7 +127,9 @@ def _valid_window_geometry(value: Any) -> bool:
     if not match:
         return False
     width, height = int(match.group(1)), int(match.group(2))
-    return 860 <= width <= 10000 and 620 <= height <= 10000
+    # Tk can report a smaller transient geometry during DPI changes or while
+    # the window is being restored. Keep sensible bounds without rejecting it.
+    return 320 <= width <= 10000 and 240 <= height <= 10000
 
 
 def load_settings() -> dict[str, Any]:
@@ -1143,11 +1145,9 @@ def _play_mp3_with_pygame(path: Path) -> None:
     if not pygame.mixer.get_init():
         pygame.mixer.init()
     pygame.mixer.music.load(str(path))
-    duration = pygame.mixer.music.get_length()
-    if duration > 0 and duration < 0.25:
-        raise ValueError("MP3 audio must be at least 0.25 seconds long.")
-    if duration > 60:
-        raise ValueError("MP3 audio must be no longer than 60 seconds.")
+    # pygame.mixer.music has no get_length() API in pygame-ce/pygame.
+    # Import-time validation checks the MP3 container; playback itself is the
+    # reliable decoder check. Avoid calling a nonexistent API before play().
     pygame.mixer.music.play(loops=-1)
 
 
