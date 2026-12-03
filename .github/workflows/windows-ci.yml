@@ -57,6 +57,8 @@ jobs:
         with:
           name: JARVIS-v1.9.0-Windows
           path: |
+            # Runnable preview build: extract this folder and launch JARVIS.exe.
+            dist/JARVIS/**
             dist/JARVIS-Windows.zip
             dist/JARVIS-Windows.zip.sha256
             output/JARVIS-Setup.exe
