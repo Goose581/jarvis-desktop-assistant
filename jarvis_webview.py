@@ -333,8 +333,14 @@ class JarvisWebViewBridge:
             alarms = []
         try:
             voices = assistant.list_speech_voices()
-        except Exception:
+        except Exception as error:
+            assistant.log_error("Could not list Windows speech voices for WebView2.", error)
             voices = []
+        try:
+            installed_models = assistant.get_installed_ollama_models()
+        except Exception as error:
+            assistant.log_error("Could not list installed Ollama models while loading WebView2 state.", error)
+            installed_models = []
         return {
             "app_name": assistant.APP_NAME,
             "version": assistant.get_app_version(),
@@ -342,7 +348,7 @@ class JarvisWebViewBridge:
             "connection": str(connection)[:240],
             "model": assistant.get_model_name(),
             "num_ctx": assistant.get_num_ctx(),
-            "models": assistant.get_installed_ollama_models(),
+            "models": installed_models,
             "theme": str(settings.get("theme", "midnight")),
             "voice_enabled": bool(settings.get("voice_enabled", True)),
             "voice_id": str(settings.get("voice_id", "")),
