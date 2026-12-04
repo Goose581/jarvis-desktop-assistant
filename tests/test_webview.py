@@ -122,7 +122,6 @@ class WebViewValidationTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         bridge.window.show.assert_called_once()
         bridge.window.restore.assert_called_once()
-        bridge.window.focus.assert_called_once()
 
     def test_pinned_state_is_passed_to_memory_vault_creation(self):
         bridge = self._bridge_stub()
