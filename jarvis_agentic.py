@@ -331,7 +331,7 @@ class DocumentLibrary:
         return self.store.read()
 
     def search(self, query: str, *, max_results: int = 12) -> list[dict[str, str]]:
-        terms = [term for term in re.findall(r"[\\w'-]{2,}", query.casefold()) if term]
+        terms = [term for term in re.findall(r"[\w'-]{2,}", query.casefold()) if term]
         if not terms:
             raise ValueError("Enter one or more words to search for.")
         matches: list[dict[str, str]] = []
@@ -360,7 +360,7 @@ class DocumentLibrary:
                     score = sum(haystack.count(term) for term in terms)
                     if score:
                         first = min((haystack.find(term) for term in terms if term in haystack), default=0)
-                        snippet = re.sub(r"\\s+", " ", content[max(0, first - 90):first + 180]).strip()
+                        snippet = re.sub(r"\s+", " ", content[max(0, first - 90):first + 180]).strip()
                         matches.append({"path": str(path), "name": path.name, "snippet": snippet, "matches": str(score)})
             except OSError:
                 continue
@@ -462,7 +462,7 @@ def dispatch_command(command: str) -> str | None:
             return "Your Personal Profile is empty. Use: Set profile: name=...; timezone=...; role=...; priorities=...; preferences=..."
         return "PERSONAL PROFILE\n" + "\n".join(f"• {key.replace('_', ' ').title()}: {value}" for key, value in profile.items() if key != "updated_at")
 
-    match = re.fullmatch(r"set profile\\s*:\\s*(.+)", text, re.I | re.S)
+    match = re.fullmatch(r"set profile\s*:\s*(.+)", text, re.I | re.S)
     if match:
         fields: dict[str, str] = {}
         for part in match.group(1).split(";"):
@@ -473,7 +473,7 @@ def dispatch_command(command: str) -> str | None:
         saved = ProfileManager().update(**fields)
         return "Personal Profile updated locally: " + ", ".join(sorted(key for key in saved if key != "updated_at")) + "."
 
-    match = re.fullmatch(r"add goal\\s*:\\s*(.+)", text, re.I | re.S)
+    match = re.fullmatch(r"add goal\s*:\s*(.+)", text, re.I | re.S)
     if match:
         parts = [part.strip() for part in match.group(1).split("|")]
         title = parts[0]
@@ -487,12 +487,12 @@ def dispatch_command(command: str) -> str | None:
         return f"Goal added: {goal['title']} (ID {goal['id'][:8]})."
     if low in {"list goals", "show my goals"}:
         rows = GoalManager().list()
-        return "\\n".join(f"• {row['title']} — {row.get('progress', 0)}% complete; target {row.get('target') or 'not set'} (ID {row['id'][:8]})" for row in rows if not row.get("completed")) or "You have no active goals."
-    match = re.fullmatch(r"update goal\\s+([a-f0-9]{8,32})\\s+to\\s+(\\d{1,3})%", low)
+        return "\n".join(f"• {row['title']} — {row.get('progress', 0)}% complete; target {row.get('target') or 'not set'} (ID {row['id'][:8]})" for row in rows if not row.get("completed")) or "You have no active goals."
+    match = re.fullmatch(r"update goal\s+([a-f0-9]{8,32})\s+to\s+(\d{1,3})%", low)
     if match:
         row = GoalManager().progress(match.group(1), int(match.group(2)))
         return f"Goal progress updated to {row['progress']}%." if row else "I couldn't find that goal ID."
-    match = re.fullmatch(r"complete goal\\s+([a-f0-9]{8,32})", low)
+    match = re.fullmatch(r"complete goal\s+([a-f0-9]{8,32})", low)
     if match:
         row = GoalManager().progress(match.group(1), 100)
         return "Goal marked complete." if row else "I couldn't find that goal ID."
@@ -500,27 +500,27 @@ def dispatch_command(command: str) -> str | None:
     if low in {"daily brief", "create my daily brief", "show my daily brief", "morning brief"}:
         return build_daily_brief()
 
-    match = re.fullmatch(r"capture (idea|note|task|link)\\s*:\\s*(.+)", text, re.I | re.S)
+    match = re.fullmatch(r"capture (idea|note|task|link)\s*:\s*(.+)", text, re.I | re.S)
     if match:
         item = CaptureInbox().add(match.group(2), match.group(1).casefold())
         return f"Saved to your local Capture Inbox as {item['kind']} (ID {item['id'][:8]})."
     if low in {"show my inbox", "list inbox", "show capture inbox"}:
         rows = CaptureInbox().list()
-        return "\\n".join(f"• [{row['kind']}] {row['content']} (ID {row['id'][:8]})" for row in rows) or "Your Capture Inbox is empty."
-    match = re.fullmatch(r"complete capture\\s+([a-f0-9]{8,32})", low)
+        return "\n".join(f"• [{row['kind']}] {row['content']} (ID {row['id'][:8]})" for row in rows) or "Your Capture Inbox is empty."
+    match = re.fullmatch(r"complete capture\s+([a-f0-9]{8,32})", low)
     if match:
         return "Inbox item marked complete." if CaptureInbox().complete(match.group(1)) else "I couldn't find that capture ID."
 
-    match = re.fullmatch(r"create project\\s*:\\s*(.+)", text, re.I | re.S)
+    match = re.fullmatch(r"create project\s*:\s*(.+)", text, re.I | re.S)
     if match:
         parts = match.group(1).split("|", 1)
         project = ProjectManager().add(parts[0].strip(), parts[1].strip() if len(parts) > 1 else "")
         return f"Project space created: {project['name']} (ID {project['id'][:8]})."
     if low in {"list projects", "show my projects"}:
         rows = ProjectManager().list()
-        return "\\n".join(f"• {row['name']} — {row.get('description') or 'No description'}" for row in rows) or "You have no project spaces."
+        return "\n".join(f"• {row['name']} — {row.get('description') or 'No description'}" for row in rows) or "You have no project spaces."
 
-    match = re.fullmatch(r"add appointment\\s*:\\s*(.+)", text, re.I | re.S)
+    match = re.fullmatch(r"add appointment\s*:\s*(.+)", text, re.I | re.S)
     if match:
         parts = [part.strip() for part in match.group(1).split("|")]
         if len(parts) < 3:
@@ -529,12 +529,12 @@ def dispatch_command(command: str) -> str | None:
         return f"Appointment saved: {event['title']} ({event['start']})."
     if low in {"list appointments", "show my calendar", "list my appointments"}:
         rows = AppointmentManager().list()
-        return "\\n".join(f"• {row['start']} — {row['title']} {('at ' + row['location']) if row.get('location') else ''}" for row in rows[:20]) or "You have no saved appointments."
+        return "\n".join(f"• {row['start']} — {row['title']} {('at ' + row['location']) if row.get('location') else ''}" for row in rows[:20]) or "You have no saved appointments."
     if low in {"export calendar", "export my calendar"}:
         path = AppointmentManager().export_ics()
         return f"Calendar exported as an .ics file: {path}"
 
-    match = re.fullmatch(r"create agenda\\s*:\\s*(.+)", text, re.I | re.S)
+    match = re.fullmatch(r"create agenda\s*:\s*(.+)", text, re.I | re.S)
     if match:
         parts = match.group(1).split("|", 1)
         topics = [item.strip() for item in (parts[1] if len(parts) > 1 else "").split(";") if item.strip()]
@@ -542,12 +542,12 @@ def dispatch_command(command: str) -> str | None:
         return f"Meeting agenda saved for '{agenda['title']}' with {len(agenda['topics'])} item(s)."
     if low in {"list meeting agendas", "show my agendas"}:
         rows = AgendaManager().store.read()
-        return "\\n".join(f"• {row['title']}: " + "; ".join(row['topics']) for row in rows) or "You have no saved meeting agendas."
+        return "\n".join(f"• {row['title']}: " + "; ".join(row['topics']) for row in rows) or "You have no saved meeting agendas."
 
     if low in {"weekly review", "create weekly review", "show my weekly review"}:
         return build_weekly_review()
 
-    match = re.fullmatch(r"create routine\\s*:\\s*(.+)", text, re.I | re.S)
+    match = re.fullmatch(r"create routine\s*:\s*(.+)", text, re.I | re.S)
     if match:
         parts = match.group(1).split("|", 1)
         steps = [item.strip() for item in (parts[1] if len(parts) > 1 else "").split(";") if item.strip()]
@@ -555,22 +555,22 @@ def dispatch_command(command: str) -> str | None:
         return f"Routine '{routine['title']}' saved with {len(routine['steps'])} step(s). ID {routine['id'][:8]}."
     if low in {"list routines", "show my routines"}:
         rows = RoutineManager().list()
-        return "\\n".join(f"• {row['title']} (ID {row['id'][:8]}): " + ", ".join(("✓ " if step['done'] else "○ ") + step['title'] for step in row['steps']) for row in rows) or "You have no saved routines."
-    match = re.fullmatch(r"complete routine step\\s+([a-f0-9]{8,32})\\s+(\\d{1,2})", low)
+        return "\n".join(f"• {row['title']} (ID {row['id'][:8]}): " + ", ".join(("✓ " if step['done'] else "○ ") + step['title'] for step in row['steps']) for row in rows) or "You have no saved routines."
+    match = re.fullmatch(r"complete routine step\s+([a-f0-9]{8,32})\s+(\d{1,2})", low)
     if match:
         ok = RoutineManager().complete_step(match.group(1), int(match.group(2)))
         return "Routine step marked complete." if ok else "I couldn't find that routine or step."
 
-    match = re.fullmatch(r"journal\\s*:\\s*(.+)", text, re.I | re.S)
+    match = re.fullmatch(r"journal\s*:\s*(.+)", text, re.I | re.S)
     if match:
         row = JournalManager().add(match.group(1))
         return f"Journal entry saved locally ({row['created_at']})."
-    match = re.fullmatch(r"search journal\\s*:\\s*(.*)", text, re.I | re.S)
+    match = re.fullmatch(r"search journal\s*:\s*(.*)", text, re.I | re.S)
     if match:
         rows = JournalManager().search(match.group(1))
-        return "\\n".join(f"• {row['created_at']}: {row['content']}" for row in rows[-20:]) or "No matching journal entries."
+        return "\n".join(f"• {row['created_at']}: {row['content']}" for row in rows[-20:]) or "No matching journal entries."
 
-    match = re.fullmatch(r"record decision\\s*:\\s*(.+)", text, re.I | re.S)
+    match = re.fullmatch(r"record decision\s*:\s*(.+)", text, re.I | re.S)
     if match:
         parts = [part.strip() for part in match.group(1).split("|", 2)]
         if len(parts) < 2:
@@ -579,9 +579,9 @@ def dispatch_command(command: str) -> str | None:
         return f"Decision recorded for {row['project']}."
     if low in {"list decisions", "show decision log"}:
         rows = DecisionLog().store.read()
-        return "\\n".join(f"• {row['project']}: {row['decision']}" for row in rows[-20:]) or "Your Decision Log is empty."
+        return "\n".join(f"• {row['project']}: {row['decision']}" for row in rows[-20:]) or "Your Decision Log is empty."
 
-    match = re.fullmatch(r"add to reading list\\s*:\\s*(.+)", text, re.I | re.S)
+    match = re.fullmatch(r"add to reading list\s*:\s*(.+)", text, re.I | re.S)
     if match:
         parts = [part.strip() for part in match.group(1).split("|", 1)]
         if len(parts) != 2:
@@ -590,20 +590,20 @@ def dispatch_command(command: str) -> str | None:
         return f"Added to your Reading Queue: {row['title']}."
     if low in {"show reading list", "list reading list", "list my reading"}:
         rows = ReadingQueue().store.read()
-        return "\\n".join(f"• {row['title']} — {row['url']}" for row in rows if not row.get("read")) or "Your Reading Queue is empty."
+        return "\n".join(f"• {row['title']} — {row['url']}" for row in rows if not row.get("read")) or "Your Reading Queue is empty."
 
-    match = re.fullmatch(r"add library folder\\s*:\\s*(.+)", text, re.I | re.S)
+    match = re.fullmatch(r"add library folder\s*:\s*(.+)", text, re.I | re.S)
     if match:
         row = DocumentLibrary().add_folder(match.group(1).strip().strip('"'))
         return f"Document Library folder added: {row['path']}"
     if low in {"list library folders", "show document library"}:
         rows = DocumentLibrary().folders()
-        return "\\n".join(f"• {row['path']}" for row in rows) or "No folders have been added. Add one with: Add library folder: C:\\Users\\You\\Documents"
-    match = re.fullmatch(r"search files\\s*:\\s*(.+)", text, re.I | re.S)
+        return "\n".join(f"• {row['path']}" for row in rows) or "No folders have been added. Add one with: Add library folder: C:\\Users\\You\\Documents"
+    match = re.fullmatch(r"search files\s*:\s*(.+)", text, re.I | re.S)
     if match:
         rows = DocumentLibrary().search(match.group(1))
-        return "\\n".join(f"• {row['name']} ({row['matches']} matches)\\n  {row['path']}\\n  {row['snippet']}" for row in rows) or "No matching text files found in your selected library folders."
-    match = re.fullmatch(r"read file\\s*:\\s*(.+)", text, re.I | re.S)
+        return "\n".join(f"• {row['name']} ({row['matches']} matches)\n  {row['path']}\n  {row['snippet']}" for row in rows) or "No matching text files found in your selected library folders."
+    match = re.fullmatch(r"read file\s*:\s*(.+)", text, re.I | re.S)
     if match:
         return DocumentLibrary.read_file(match.group(1).strip().strip('"'))
 
