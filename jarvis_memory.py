@@ -37,7 +37,7 @@ def _tokens(value: str) -> set[str]:
 
 def parse_remember_command(value: str) -> str | None:
     """Extract content only from an explicit 'remember that …' request."""
-    match = re.fullmatch(r"(?:please\s+)?remember(?:\s+that)?\s+(.+)", str(value).strip(), re.I | re.S)
+    match = re.fullmatch(r"(?:please\s+)?remember\s+that\s+(.+)", str(value).strip(), re.I | re.S)
     return match.group(1).strip() if match else None
 
 
