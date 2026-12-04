@@ -24,6 +24,11 @@ const references = [...scripts[0][1].matchAll(/\$\(["']([^"']+)["']\)/g)].map(ma
 const missing = [...new Set(references)].filter(id => !ids.includes(id) && !dynamicIds.has(id));
 assert.deepEqual(missing, [], "Static JavaScript selectors must match HTML elements.");
 
+const functionNames = [...scripts[0][1].matchAll(/^  (?:async )?function ([A-Za-z0-9_]+)\\(/gm)]
+  .map(match => match[1]);
+const duplicateFunctions = [...new Set(functionNames.filter((name, index) => functionNames.indexOf(name) !== index))];
+assert.deepEqual(duplicateFunctions, [], "Top-level UI helper functions must not be defined more than once.");
+
 assert.match(html, /<meta http-equiv="Content-Security-Policy"/i);
 assert.doesNotMatch(html, /https?:\/\/(?:cdn\.tailwindcss\.com|fonts\.googleapis\.com|unpkg\.com)/i);
 assert.match(html, /backdrop-filter\s*:\s*blur/i);
