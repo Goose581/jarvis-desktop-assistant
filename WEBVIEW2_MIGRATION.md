@@ -8,7 +8,22 @@ This branch introduces a Chromium-rendered desktop interface while retaining the
 - It tries `jarvis_webview.py` first and falls back to the existing Tk interface if the WebView2 shell cannot initialize.
 - `jarvis_webview.py` owns the Python-to-JavaScript bridge and delegates assistant work to the existing `JARVIS.py`, `jarvis_workspace.py`, `jarvis_memory.py` and `jarvis_companion.py` modules.
 - `webui/index.html` is the bundled interface. It has no external CDN, font, icon or script dependency.
-- The bridge exposes bounded methods for chat, local preferences, reminders, timers, notes, Memory Vault, Workspace, voice settings, alarm sounds, character profiles, the local job queue, Spotify mood search and the owner admin gate.
+- The bridge exposes bounded methods for chat, persistent multi-line composer drafts, conversation history, timers/reminders, notes/snippets, Memory Vault, all Workspace catalogue tools, voice settings, alarm import/preview/test/remove, character profiles, the local job queue, Spotify controls and volume, Visual Explain, Cursor Companion, On-screen Helper, model management, diagnostics and the Owner Admin gate.
+
+## Current UI coverage
+
+The WebView2 shell now provides the complete main-interface workflows previously available through the Tkinter screens:
+
+- Command Centre: multi-line chat, quick actions, copy/retry, saved conversations, command palette, Focus Mode, collapsible telemetry, global voice toggle and Cursor Companion shortcut.
+- Voice & Audio: installed Windows voices, voice-rate selection/testing, built-in and custom character profiles, alarm enable/disable, WAV/MP3 import, preview, ten-second test, stop and remove.
+- Tasks & Automation: countdown timers, natural-language and exact-date reminders, dismiss/delete, stopwatch, mood-based Spotify and the complete reviewed Agent Job Centre.
+- Knowledge Base: full searchable/editable/pinnable Memory Vault, searchable Quick Notes, the separate assistant notes file, all 45 Workspace commands with copy/use-example actions, and conversation restore/pin/delete/export.
+- Tools & Companion: Cursor Companion, one-shot screen capture with explicit region selection, local On-screen Helper, Reply Writer, Job Centre, Spotify remote and Smart Setup Wizard with Save/Skip.
+- Diagnostics and Settings: CPU/RAM/disk, Ollama status, model inventory and downloads, theme, context size, window dimensions and scale, diagnostics copy and log access.
+- Owner Admin: first-time password configuration, lockout, session expiry, source metrics and recent error records.
+
+These workflows call the existing Python assistant and local data stores. The UI is not a mock replacement for the existing user-data files. The original Tkinter GUI remains available as a recovery route.
+
 
 ## Windows requirements
 
