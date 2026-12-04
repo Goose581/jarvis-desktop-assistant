@@ -294,11 +294,12 @@ class AdminAuthenticationTests(unittest.TestCase):
         self.assertTrue(self.auth.is_unlocked())
 
     def test_admin_session_expires_and_can_be_locked(self):
-        self.auth.setup("OwnerOnly-Local-Key-2026", "OwnerOnly-Local-Key-2026")
+        password = "OwnerOnly-Local-Key-2026"
+        self.auth.setup(password, password)
         self.assertTrue(self.auth.is_unlocked())
         self.clock.advance(31)
         self.assertFalse(self.auth.is_unlocked())
-        self.auth.setup("OwnerOnly-Local-Key-2026", "OwnerOnly-Local-Key-2026")
+        self.assertTrue(self.auth.authenticate(password))
         self.auth.lock()
         self.assertFalse(self.auth.is_unlocked())
 
