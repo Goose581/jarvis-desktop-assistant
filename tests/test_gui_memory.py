@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import JARVIS_GUI as gui
 from jarvis_memory import MemoryVault
+from jarvis_companion import CharacterProfileStore
 
 
 class GuiMemoryIntegrationTests(unittest.TestCase):
@@ -44,6 +45,29 @@ class GuiMemoryIntegrationTests(unittest.TestCase):
 
         self.assertIn("local Ollama desktop assistant", speak.call_args.args[0])
         process.assert_not_called()
+        self.assertEqual(self.app.events.get_nowait(), ("done", None))
+
+    def test_character_profile_context_is_temporary_not_saved_chat_history(self):
+        store = CharacterProfileStore(self.data_dir / "character_profiles.json")
+        store.set_active("Analyst")
+        self.app.character_store = store
+        captured: dict[str, list[dict[str, str]]] = {}
+
+        def fake_process(user_text, history):
+            captured["history"] = list(history)
+            history.extend((
+                {"role": "user", "content": user_text},
+                {"role": "assistant", "content": "Here is an evidence-aware answer."},
+            ))
+
+        with patch.object(gui.assistant, "user_data_dir", return_value=self.data_dir), \
+             patch.object(gui.assistant, "process_user_request", side_effect=fake_process):
+            self.app._run_request("Compare two approaches.")
+
+        prompt_text = "\\n".join(item.get("content", "") for item in captured["history"])
+        saved_text = "\\n".join(item.get("content", "") for item in self.app.history)
+        self.assertIn("distinguish facts from assumptions", prompt_text)
+        self.assertNotIn("distinguish facts from assumptions", saved_text)
         self.assertEqual(self.app.events.get_nowait(), ("done", None))
 
     def test_relevant_memory_is_temporary_context_not_saved_chat_history(self):
