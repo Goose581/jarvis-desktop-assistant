@@ -339,8 +339,9 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     document.querySelectorAll(".nav-btn").forEach(button=>button.classList.toggle("active",button.dataset.view===name));
     document.querySelectorAll(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));
     $("header-title").textContent=titles[name][0];$("header-subtitle").textContent=titles[name][1];
-    if(name==="tasks")refreshTasks();
-    if(name==="knowledge"){refreshMemories();$("notes-output").textContent="";}
+    if(name==="tasks"){refreshTasks();refreshStopwatch();}
+    if(name==="knowledge"){refreshMemories();refreshConversations();$("notes-output").textContent="";}
+    if(name==="diagnostics")refreshModelManager();
     if(name==="admin")refreshAdmin();
   }
   function appendMessage(role,message,timeLabel){
@@ -429,6 +430,42 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     try{renderTelemetry(await call("get_telemetry"));}
     catch(error){/* A transient telemetry failure should not interrupt the chat. */}
   }
+  function formatStopwatch(seconds){
+    const value=Math.max(0,Number(seconds)||0);
+    const minutes=Math.floor(value/60), whole=Math.floor(value%60), tenths=Math.floor((value%1)*10);
+    return String(minutes).padStart(2,"0")+":"+String(whole).padStart(2,"0")+"."+tenths;
+  }
+  function renderStopwatch(result){
+    if(!result||!result.ok)return;
+    $("stopwatch-time").textContent=formatStopwatch(result.elapsed);
+    $("stopwatch-laps").replaceChildren();
+    (result.laps||[]).slice().reverse().forEach((lap,index)=>{
+      const row=document.createElement("div");row.className="stack-row";
+      const title=document.createElement("strong");title.textContent="Lap "+(result.laps.length-index);
+      const value=document.createElement("small");value.textContent=formatStopwatch(lap);
+      row.append(title,value);$("stopwatch-laps").append(row);
+    });
+  }
+  async function refreshStopwatch(){
+    try{renderStopwatch(await call("stopwatch_action","read"));}
+    catch(error){/* Keep the command view usable if the stopwatch is unavailable. */}
+  }
+  async function refreshModelManager(){
+    try{
+      const rows=await call("get_model_catalogue");
+      fillSelect("catalogue-model",rows.map(row=>({...row,label:row.label+" — "+row.description})),"name","label");
+    }catch(error){$("model-progress").textContent=error.message;}
+  }
+  async function refreshConversations(){
+    try{
+      const rows=await call("get_conversations");
+      const options=rows.map(row=>({...row,label:(row.pinned?"★ ":"")+row.title+" · "+String(row.updated_at||"").slice(0,16).replace("T"," ")}));
+      fillSelect("conversation-select",options,"id","label");
+      if(!options.length){
+        const option=document.createElement("option");option.value="";option.textContent="No saved conversations";$("conversation-select").append(option);
+      }
+    }catch(error){$("conversation-status").textContent=error.message;}
+  }
   async function refreshTasks(){
     try{
       const reminders=await call("get_reminders");$("reminder-list").replaceChildren();
@@ -495,7 +532,10 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
         case "user_message":appendMessage("user",p.text);$("command-input").value="";break;
         case "assistant_message":appendMessage("assistant",p.text);logEvent("Assistant response received.");break;
         case "request_state":setBusy(p.busy);break;
-        case "conversation_cleared":$("messages").replaceChildren();appendMessage("assistant","Conversation cleared. Your notes and Memory Vault were left untouched.");toast("Current conversation cleared.");break;
+        case "conversation_cleared":$("messages").replaceChildren();appendMessage("assistant","Conversation cleared. Your notes and Memory Vault were left untouched.");toast("Current conversation cleared.");refreshConversations();break;
+        case "conversation_loaded":$("messages").replaceChildren();(p.transcript||[]).forEach(row=>appendMessage(row[0],row[1]));toast("Conversation restored.");break;
+        case "model_pull_progress":$("model-progress").textContent=(p.model||"Model")+": "+(p.status||"Working")+" — "+(p.percent||0)+"%";break;
+        case "model_pull_complete":$("model-progress").textContent=p.ok?"Installed "+p.model:(p.error||"Model download failed.");if(p.ok)refreshState();break;
         case "activity":logEvent(p.text);toast(p.text);break;
         case "theme_changed":document.documentElement.dataset.theme=p.theme;break;
       }
@@ -529,6 +569,50 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   $("theme-select").addEventListener("change",async()=>{try{const r=await call("set_theme",$("theme-select").value);if(r.ok)document.documentElement.dataset.theme=r.theme;else toast(r.error);}catch(e){toast(e.message);}});
   $("complete-setup").addEventListener("click",async()=>{try{const d=state.data||{};const r=await call("save_setup",d.model||$("model-select").value,Number(d.num_ctx||$("context-select").value),$("theme-select").value,$("profile-select").value,$("voice-toggle").classList.contains("on"));toast(r.ok?"Setup marked complete.":r.error);if(r.ok)$("setup-state").textContent="Complete";}catch(e){toast(e.message);}});
   $("admin-submit").addEventListener("click",async()=>{try{const password=$("admin-password").value;const status=await call("get_admin_status");let r;if(status.configured)r=await call("unlock_admin",password);else r=await call("setup_admin_password",password,$("admin-confirm").value);$("admin-status").textContent=r.ok?"Owner access granted.":r.error||"Authentication failed.";if(r.ok){$("admin-password").value="";$("admin-confirm").value="";refreshAdmin();}}catch(e){toast(e.message);}});
+  document.querySelectorAll("[data-stopwatch]").forEach(button=>button.addEventListener("click",async()=>{
+    const action=button.dataset.stopwatch;
+    try{const result=await call("stopwatch_action",action);if(!result.ok){toast(result.error);return;}
+      state.stopwatchRunning=action==="start"||(action==="lap"&&!!state.stopwatchRunning);
+      renderStopwatch(result);
+    }catch(error){toast(error.message);}
+  }));
+  document.querySelectorAll("[data-mood]").forEach(button=>button.addEventListener("click",async()=>{
+    $("mood-status").textContent="Opening Spotify search…";
+    try{const result=await call("open_mood_music",button.dataset.mood);$("mood-status").textContent=result.ok?result.result:result.error;}
+    catch(error){$("mood-status").textContent=error.message;}
+  }));
+  $("generate-reply").addEventListener("click",async()=>{
+    $("reply-status").textContent="Generating a draft with your local model…";
+    try{const result=await call("create_reply_draft",$("reply-source").value,$("reply-tone").value,$("reply-context").value);
+      $("reply-status").textContent=result.ok?"Draft ready. Review it before copying.":result.error;
+      if(result.ok)$("reply-draft").value=result.draft;
+    }catch(error){$("reply-status").textContent=error.message;}
+  });
+  $("copy-reply").addEventListener("click",async()=>{
+    try{const result=await call("copy_to_clipboard",$("reply-draft").value);$("reply-status").textContent=result.ok?"Draft copied to clipboard.":result.error;}
+    catch(error){$("reply-status").textContent=error.message;}
+  });
+  $("restore-conversation").addEventListener("click",async()=>{
+    if(!$("conversation-select").value)return;
+    try{const result=await call("load_conversation",$("conversation-select").value);$("conversation-status").textContent=result.ok?"Conversation restored.":result.error;if(result.ok)showView("command");}
+    catch(error){$("conversation-status").textContent=error.message;}
+  });
+  $("export-conversation").addEventListener("click",async()=>{
+    try{const result=await call("export_conversation");$("conversation-status").textContent=result.ok?"Exported to "+result.path:(result.error||"Export cancelled.");}
+    catch(error){$("conversation-status").textContent=error.message;}
+  });
+  $("pull-model").addEventListener("click",async()=>{
+    const name=$("catalogue-model").value;if(!name)return;
+    $("model-progress").textContent="Preparing local Ollama download…";
+    try{const result=await call("pull_model",name);$("model-progress").textContent=result.ok?"Installed "+result.model:result.error;if(result.ok)refreshState();}
+    catch(error){$("model-progress").textContent=error.message;}
+  });
+  $("delete-model").addEventListener("click",async()=>{
+    const name=$("model-select").value;if(!name)return;
+    if(!confirm("Delete the local Ollama model "+name+"? This removes its downloaded model files."))return;
+    try{const result=await call("delete_model",name);$("model-status").textContent=result.ok?"Deleted "+result.model:result.error;if(result.ok)refreshState();}
+    catch(error){$("model-status").textContent=error.message;}
+  });
   $("admin-lock").addEventListener("click",async()=>{try{await call("lock_admin");refreshAdmin();toast("Owner session locked.");}catch(e){toast(e.message);}});
   $("clock").textContent="--:--:--";
   function tick(){const now=new Date();$("clock").textContent=now.toLocaleTimeString([], {hour12:false});}
@@ -537,8 +621,12 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     state.apiReady=true;
     await refreshState();
     await refreshTasks();
+    await refreshModelManager();
+    await refreshConversations();
+    await refreshStopwatch();
     setInterval(refreshTelemetry,6000);
     setInterval(refreshTasks,30000);
+    setInterval(()=>{if(state.stopwatchRunning)refreshStopwatch();},500);
   });
 })();
 </script>
