@@ -13,6 +13,18 @@ class MemoryVaultTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.vault = MemoryVault(Path(self.temp.name) / "memory_vault.json")
 
+    def test_remember_command_requires_explicit_wording(self):
+        from jarvis_memory import parse_remember_command
+        self.assertEqual(parse_remember_command("Remember that I prefer concise replies"), "I prefer concise replies")
+        self.assertEqual(parse_remember_command("Please remember project JARVIS uses Ollama"), "project JARVIS uses Ollama")
+        self.assertIsNone(parse_remember_command("I mentioned that I like concise replies"))
+
+    def test_recall_request_recognises_saved_memory_questions(self):
+        from jarvis_memory import is_recall_request
+        self.assertTrue(is_recall_request("What do you remember about me?"))
+        self.assertTrue(is_recall_request("List my saved memories"))
+        self.assertFalse(is_recall_request("Do you remember how to use Ollama?"))
+
     def test_add_and_restore_user_approved_memory(self):
         item = self.vault.add("I prefer concise answers.", "Preferences")
         restored = MemoryVault(self.vault.path).get(item["id"])
