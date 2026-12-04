@@ -621,6 +621,8 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   $("save-note").addEventListener("click",saveManagedNote);
   $("new-note").addEventListener("click",()=>{$("note-title").value="";$("note-input").value="";state.selectedNoteName="";});
   $("delete-note").addEventListener("click",deleteManagedNote);
+  $("append-assistant-note").addEventListener("click",async()=>{try{const r=await call("take_note",$("note-input").value);setStatus("notes-output",r.ok?"Appended to assistant notes file.":r.error);}catch(e){setStatus("notes-output",e.message);}});
+  $("read-assistant-notes").addEventListener("click",async()=>{try{setStatus("notes-output",await call("read_notes"));}catch(e){setStatus("notes-output",e.message);}});
   $("note-search").addEventListener("input",()=>refreshNotes($("note-search").value));
   $("add-memory").addEventListener("click",saveManagedMemory);
   $("new-memory").addEventListener("click",clearMemoryEditor);
@@ -999,6 +1001,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
           row.append(actionButton("Submit for review",async()=>{const v=prompt("Result summary");if(!v)return;const r=await call("update_job",item.id,"review",v);if(!r.ok)toast(r.error);refreshJobs();}));
         }
         if(item.status==="review")row.append(actionButton("Approve",async()=>{if(!confirm("Approve this job as complete?"))return;await call("update_job",item.id,"approve");refreshJobs();}));
+        row.append(actionButton("Open folder",async()=>{const r=await call("open_job_folder",item.id);if(!r.ok)toast(r.error||r.path);}));
         if(!["completed","cancelled"].includes(item.status))row.append(actionButton("Cancel",async()=>{await call("update_job",item.id,"cancel");refreshJobs();},"danger-btn"));
         list.append(row);
       });
@@ -1058,6 +1061,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     const d=state.data||{};$("window-size").value=String(d.window_geometry||"1360x860").split("+")[0];$("scale-select").value=String(d.ui_scale_percent||100);
   }
   $("open-palette").addEventListener("click",openPalette);$("open-palette-tools").addEventListener("click",openPalette);
+  $("open-reply-writer").addEventListener("click",()=>{showView("knowledge");$("reply-source").focus();});
   $("focus-mode").addEventListener("click",toggleFocusMode);
   $("cursor-shortcut").addEventListener("click",toggleCursorWindow);$("open-cursor-companion").addEventListener("click",toggleCursorWindow);
   $("open-setup-wizard").addEventListener("click",openSetupWizard);
@@ -1065,14 +1069,24 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   $("capture-visual").addEventListener("click",captureVisual);$("run-helper").addEventListener("click",runHelper);
   $("reset-scale").addEventListener("click",async()=>{const r=await call("set_ui_scale",100);if(!r.ok)setStatus("helper-status",r.error);});
   $("find-mood-music").addEventListener("click",async()=>{const r=await call("open_mood_music",$("mood-select").value);setStatus("tool-mood-status",r.result||r.error);});
+  $("open-spotify-remote").addEventListener("click",openSpotifyControls);
   $("alarm-enabled").addEventListener("click",async()=>{const enabled=!$("alarm-enabled").classList.contains("on");const r=await call("set_timer_sound_enabled",enabled);if(r.ok){$("alarm-enabled").classList.toggle("on",enabled);$("alarm-enabled").setAttribute("aria-checked",String(enabled));}else toast(r.error);});
   $("remove-alarm").addEventListener("click",async()=>{const id=$("alarm-select").value;if(!id.startsWith("custom_")){setStatus("alarm-status","Built-in alarm sounds cannot be removed.");return;}if(!confirm("Remove this imported alarm from this PC?"))return;const r=await call("remove_alarm_sound",id);if(r.ok){fillSelect("alarm-select",r.sounds,"id","name","classic");setStatus("alarm-status","Imported alarm removed.");}else setStatus("alarm-status",r.error);});
   $("test-alarm").addEventListener("click",async()=>{const r=await call("test_timer_alarm");setStatus("alarm-status",r.ok?"Ten-second alarm test started.":r.error);});
   $("stop-alarm").addEventListener("click",async()=>{const r=await call("stop_timer_alarm");setStatus("alarm-status",r.ok?"Sound stopped.":"Could not stop alarm sound.");});
   $("refresh-voices").addEventListener("click",refreshVoices);
-  $("test-voice").addEventListener("click",async()=>{try{await call("set_voice_enabled",true);await call("set_voice_preferences",$("voice-select").value,Number($("voice-rate").value));await call("send_message","Please say: Voice Studio test. J.A.R.V.I.S. is ready.");setStatus("voice-status","Voice test sent to the local assistant.");}catch(e){setStatus("voice-status",e.message);}});
+  $("test-voice").addEventListener("click",async()=>{try{await call("set_voice_enabled",true);await call("set_voice_preferences",$("voice-select").value,Number($("voice-rate").value));const r=await call("test_voice");setStatus("voice-status",r.ok?"Voice Studio test started.":r.error);}catch(e){setStatus("voice-status",e.message);}});
   $("create-profile").addEventListener("click",createProfile);
+  $("save-voice").addEventListener("click",async()=>{try{const r=await call("set_voice_preferences",$("voice-select").value,Number($("voice-rate").value));setStatus("voice-status",r.ok?"Voice preferences saved.":r.error);}catch(e){setStatus("voice-status",e.message);}});
   $("add-reminder").addEventListener("click",async()=>{const value=$("reminder-input").value.trim();if(!value)return;const r=await call("create_reminder",value);setStatus("reminder-status",r.ok?"Reminder saved.":r.error);if(r.ok){$("reminder-input").value="";refreshTasks();}});
+  $("add-manual-reminder").addEventListener("click",async()=>{
+    const title=$("manual-reminder-title").value.trim(),due=$("manual-reminder-due").value;
+    if(!title||!due){setStatus("reminder-status","Enter both a title and due date/time.");return;}
+    const parsed=new Date(due);if(Number.isNaN(parsed.getTime())){setStatus("reminder-status","Enter a valid local date and time.");return;}
+    const r=await call("create_reminder_at",title,parsed.toISOString());
+    setStatus("reminder-status",r.ok?"Reminder saved.":r.error);
+    if(r.ok){$("manual-reminder-title").value="";$("manual-reminder-due").value="";refreshTasks();}
+  });
   $("workspace-search").addEventListener("input",renderWorkspace);$("workspace-category").addEventListener("change",renderWorkspace);
   $("copy-diagnostics").addEventListener("click",copyDiagnostics);$("open-log").addEventListener("click",()=>openLog("diagnostics-status"));$("admin-open-log").addEventListener("click",()=>openLog("admin-status"));
   $("save-window-size").addEventListener("click",async()=>{const r=await call("set_window_geometry",$("window-size").value);setStatus("display-status",r.ok?"Window size saved.":r.error);});
