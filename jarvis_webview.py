@@ -489,8 +489,10 @@ class JarvisWebViewBridge:
         try:
             text = _safe_text(command, 300, "Reminder")
             parsed = companion.parse_natural_reminder(text)
+            if parsed is None and not text.casefold().startswith("remind me to "):
+                parsed = companion.parse_natural_reminder("remind me to " + text)
             if parsed is None:
-                raise ValueError("Try a reminder such as: Call the dentist in 2 hours.")
+                raise ValueError("Try: Remind me to call the dentist in 2 hours, or Call the dentist tomorrow morning.")
             title, when = parsed
             row = workspace.ReminderManager().add(title, when.isoformat())
             self._emit("activity", {"text": "Reminder saved: " + title})
