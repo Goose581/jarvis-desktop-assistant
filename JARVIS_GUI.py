@@ -1304,8 +1304,12 @@ class JarvisApp:
         try:
             surface_colour = str(widget.cget("bg"))
             outside_colour = str(widget.master.cget("bg"))
-            border_colour = str(widget.cget("highlightbackground"))
-        except tk.TclError:
+            border_colour = (
+                str(widget.cget("highlightbackground"))
+                if int(widget.cget("highlightthickness")) > 0
+                else surface_colour
+            )
+        except (tk.TclError, ValueError, TypeError):
             return
         radius = max(6, min(18, int(radius)))
         corners = (
@@ -1332,7 +1336,11 @@ class JarvisApp:
             try:
                 outside_colour = str(widget.master.cget("bg"))
                 surface_colour = str(widget.cget("bg"))
-                border_colour = str(widget.cget("highlightbackground"))
+                border_colour = (
+                    str(widget.cget("highlightbackground"))
+                    if int(widget.cget("highlightthickness")) > 0
+                    else surface_colour
+                )
                 mask.configure(bg=outside_colour)
                 mask.itemconfigure(oval, fill=surface_colour, outline=border_colour)
                 mask.lift()
