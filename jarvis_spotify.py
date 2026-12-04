@@ -169,9 +169,11 @@ def _control_spotify_media_session(action: str) -> bool | None:
         for session in spotify_sessions:
             try:
                 info = session.get_playback_info()
-                if info is not None and str(info.playback_status).casefold().endswith("playing"):
-                    selected = session
-                    break
+                if info is not None:
+                    status = getattr(info.playback_status, "name", str(info.playback_status))
+                    if str(status).casefold().endswith("playing"):
+                        selected = session
+                        break
             except Exception:
                 continue
         method = getattr(selected, method_names[action], None)
