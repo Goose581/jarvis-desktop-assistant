@@ -191,8 +191,8 @@ class JarvisWebViewBridge:
             self.transcript = []
             self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
 
-    def _save_conversation_locked(self) -> None:
-        if not self.transcript:
+    def _save_conversation_locked(self, *, force: bool = False) -> None:
+        if not self.transcript and not force:
             return
         try:
             first_user = next((row[1] for row in self.transcript if row[0] == "user"), "New conversation")
@@ -392,7 +392,7 @@ class JarvisWebViewBridge:
             self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
             self.transcript = []
             self.conversation_id = __import__("uuid").uuid4().hex
-            self._save_conversation_locked()
+            self._save_conversation_locked(force=True)
         self._emit("conversation_cleared", {})
         return {"ok": True}
 
@@ -601,15 +601,14 @@ class JarvisWebViewBridge:
 
     def save_setup(self, model: str, context_size: int, theme: str, profile: str, voice_enabled: bool) -> dict[str, Any]:
         try:
-            operations = (
+            for operation in (
                 self.set_model(model, int(context_size)),
                 self.set_theme(theme),
                 self.set_profile(profile),
                 self.set_voice_enabled(voice_enabled),
-            )
-            failure = next((item for item in operations if not item.get("ok")), None)
-            if failure:
-                raise ValueError(str(failure.get("error") or "One or more setup preferences could not be saved."))
+            ):
+                if not operation.get("ok"):
+                    raise ValueError(str(operation.get("error") or "A setup preference could not be saved."))
             self.setup_store.mark_completed()
             return {"ok": True}
         except (ValueError, TypeError, OSError) as error:
