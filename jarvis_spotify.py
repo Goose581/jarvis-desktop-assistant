@@ -12,6 +12,7 @@ import math
 import os
 import re
 import subprocess
+import threading
 import urllib.parse
 import webbrowser
 from pathlib import Path
@@ -179,29 +180,29 @@ def _control_spotify_media_session(action: str) -> bool | None:
         return bool(await asyncio.wait_for(method(), timeout=5))
 
     try:
+        asyncio.get_running_loop()
+    except RuntimeError:
         return asyncio.run(send())
-    except RuntimeError as error:
-        # PyWebView or an embedding host may already own an asyncio loop.
-        # Run WinRT's coroutine on a dedicated short-lived thread in that case.
-        if "asyncio.run()" not in str(error):
-            raise
-        outcome: dict[str, Any] = {}
-        failure: list[BaseException] = []
 
-        def worker() -> None:
-            try:
-                outcome["result"] = asyncio.run(send())
-            except BaseException as worker_error:
-                failure.append(worker_error)
+    # A running host loop already owns this thread. Execute the WinRT
+    # coroutine on an isolated worker loop instead of nesting asyncio.run().
+    outcome: dict[str, Any] = {}
+    failure: list[BaseException] = []
 
-        thread = __import__("threading").Thread(target=worker, name="JARVIS-Spotify-SMTC", daemon=True)
-        thread.start()
-        thread.join(12)
-        if thread.is_alive():
-            raise TimeoutError("Spotify's Windows media session did not respond in time.")
-        if failure:
-            raise failure[0]
-        return outcome.get("result")
+    def worker() -> None:
+        try:
+            outcome["result"] = asyncio.run(send())
+        except BaseException as worker_error:
+            failure.append(worker_error)
+
+    thread = threading.Thread(target=worker, name="JARVIS-Spotify-SMTC", daemon=True)
+    thread.start()
+    thread.join(12)
+    if thread.is_alive():
+        raise TimeoutError("Spotify's Windows media session did not respond in time.")
+    if failure:
+        raise failure[0]
+    return outcome.get("result")
 
 
 def _send_media_key(action: str) -> None:
