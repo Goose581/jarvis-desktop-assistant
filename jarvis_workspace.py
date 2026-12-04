@@ -679,9 +679,9 @@ FEATURE_CATALOG = [
     {"id":"journal","category":"Personal context","title":"Activity Journal","description":"Keep a searchable local text journal of project notes and daily progress.","command":"Journal: Today I finished the first part of my project.","keywords":"journal log diary activity progress"},
     {"id":"decision_log","category":"Planning","title":"Decision Log","description":"Record project decisions and the reasons behind them.","command":"Record decision: JARVIS | Keep model processing local | Avoid cloud dependencies","keywords":"decision log project rationale choices"},
     {"id":"reading_queue","category":"Personal library","title":"Reading Queue","description":"Save useful articles and documentation links to read later.","command":"Add to reading list: Python docs | https://docs.python.org/3/","keywords":"reading list read later article queue"},
-    {"id":"document_library","category":"Personal library","title":"Document Library","description":"Choose specific folders for read-only search across common text documents.","command":"Add library folder: C:\\\\Users\\\\You\\\\Documents","keywords":"document library folders files index"},
+    {"id":"document_library","category":"Personal library","title":"Document Library","description":"Choose specific folders for read-only search across common text documents.","command":"List library folders","keywords":"document library folders files index"},
     {"id":"file_search","category":"Personal library","title":"Local File Search","description":"Search your selected library folders for words inside TXT, Markdown, CSV, JSON and LOG files.","command":"Search files: release checklist","keywords":"search files local document content"},
-    {"id":"ask_files","category":"Personal library","title":"Read a Local File","description":"Read a text document you explicitly select into the chat so you can ask J.A.R.V.I.S. questions about it.","command":"Read file: C:\\\\Users\\\\You\\\\Documents\\\\notes.md","keywords":"read file ask documents local knowledge"},
+    {"id":"ask_files","category":"Personal library","title":"Read a Local File","description":"Read a text document you explicitly select into the chat so you can ask J.A.R.V.I.S. questions about it.","command":"List library folders","keywords":"read file ask documents local knowledge"},
 ]
 
 
