@@ -359,6 +359,15 @@ def normalise_screen_region(x1: int, y1: int, x2: int, y2: int, screen_width: in
     return left, top, right, bottom
 
 
+def cursor_companion_geometry(pointer_x: int, pointer_y: int, screen_width: int,
+                              screen_height: int, width: int = 430,
+                              height: int = 132) -> tuple[int, int]:
+    """Place the floating companion near the pointer without leaving the screen."""
+    x = min(max(0, int(pointer_x) - width // 2), max(0, int(screen_width) - width))
+    y = min(max(0, int(pointer_y) + 18), max(0, int(screen_height) - height))
+    return x, y
+
+
 class AdminAuth:
     """Password-gated local admin session using PBKDF2 and a temporary lockout."""
 
