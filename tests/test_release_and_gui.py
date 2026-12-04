@@ -539,6 +539,18 @@ class TimerSoundGuiTests(unittest.TestCase):
         self.assertIn("--hidden-import winsound", build)
 
 
+class MemoryVaultBuildIntegrationTests(unittest.TestCase):
+    def test_memory_vault_module_is_compiled_in_release_and_ci(self):
+        build = (PROJECT_ROOT / "build_release.bat").read_text(encoding="utf-8")
+        workflow = (PROJECT_ROOT / ".github" / "workflows" / "windows-ci.yml").read_text(encoding="utf-8")
+        gui = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn("jarvis_memory.py", build)
+        self.assertIn("jarvis_memory.py", workflow)
+        self.assertIn("import jarvis_memory as memory_store", gui)
+        self.assertIn("def open_memory_vault", gui)
+        self.assertIn("User-approved Memory Vault notes stored locally", (PROJECT_ROOT / "jarvis_memory.py").read_text(encoding="utf-8"))
+
+
 class AllInOneInstallerTests(unittest.TestCase):
     def test_build_downloads_and_signature_checks_ollama_before_packaging(self):
         build = (PROJECT_ROOT / "build_release.bat").read_text(encoding="utf-8")
