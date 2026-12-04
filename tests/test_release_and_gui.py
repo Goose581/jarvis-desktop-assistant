@@ -360,6 +360,21 @@ class GuiVisualDesignTests(unittest.TestCase):
         self.assertIn('self.chat_tools_more_button.pack_forget()', source)
         self.assertIn('self.compact_chat_buttons', source)
 
+    def test_toolbar_button_factory_exists_before_chat_layout_builds(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn("def _toolbar_button(", source)
+        self.assertIn('self._toolbar_button(toolbar, "Export"', source)
+        self.assertIn('self._toolbar_button(toolbar, "New"', source)
+
+    def test_command_centre_uses_rounded_surfaces_and_blue_cyan_gradient_accents(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn("def _add_rounded_surface(", source)
+        self.assertIn("def _refresh_rounded_surfaces(", source)
+        self.assertIn("self._add_rounded_surface(self.chat_card, 14)", source)
+        self.assertIn("self.header_gradient = tk.Canvas(", source)
+        self.assertIn("self.hero_gradient = tk.Canvas(", source)
+        self.assertIn('tags=("jarvis-gradient",)', source)
+
     def test_workspace_cards_reflow_for_narrow_windows(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         workspace_source = source[source.index("def open_workspace"):source.index("def _workspace_search_placeholder")]
