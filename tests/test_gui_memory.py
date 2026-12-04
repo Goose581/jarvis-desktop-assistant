@@ -48,7 +48,7 @@ class GuiMemoryIntegrationTests(unittest.TestCase):
 
     def test_relevant_memory_is_temporary_context_not_saved_chat_history(self):
         MemoryVault(self.data_dir / "memory_vault.json").add(
-            "I prefer concise answers with clear steps.", "Preferences",
+            "I prefer concise answers with clear steps.", "Preferences", pinned=True,
         )
         captured: dict[str, list[dict[str, str]]] = {}
 
