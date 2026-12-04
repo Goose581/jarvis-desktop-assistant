@@ -172,9 +172,9 @@ class SystemTelemetryTests(unittest.TestCase):
 
     def test_command_centre_displays_live_telemetry_and_unavailable_fallback(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn('text="LIVE SYSTEM", bg=BG, fg=ACCENT', source)
-        self.assertIn('value_label.pack(side="right", padx=(5, 0))', source)
-        self.assertIn('row.pack(fill="x", padx=8, pady=4)', source)
+        self.assertIn('self.snapshot_cpu_value = self._snapshot_line(telemetry_body, "CPU USAGE"', source)
+        self.assertIn('self.snapshot_memory_value = self._snapshot_line(telemetry_body, "MEMORY"', source)
+        self.assertIn('self.snapshot_disk_value = self._snapshot_line(telemetry_body, "SYSTEM DRIVE"', source)
         self.assertIn('"cpu": "Unavailable"', source)
         self.assertIn('values.get("memory", "Unavailable")', source)
         self.assertIn('values.get("disk", "Unavailable")', source)
@@ -182,13 +182,14 @@ class SystemTelemetryTests(unittest.TestCase):
         self.assertIn("GlobalMemoryStatusEx", source)
         self.assertIn("GetSystemTimes", source)
         self.assertIn("shutil.disk_usage", source)
-        self.assertIn('self.snapshot_updated_value = self._snapshot_line(snapshot, "LAST UPDATED"', source)
-        self.assertIn("Refresh readings", source)
-        self.assertIn("quick_grid.grid_columnconfigure(0, weight=1, uniform=\"quick-tools\")", source)
-        self.assertIn("divmod(index, 2)", source)
+        self.assertIn('self.snapshot_updated_value = self._snapshot_line(telemetry_body, "UPDATED"', source)
+        self.assertIn('self.telemetry_refresh_button = tk.Button(', source)
+        self.assertIn('self._quick_chip(quick, "∑  Calculator"', source)
+        self.assertIn('self._quick_chip(quick, "♫  Spotify"', source)
         self.assertIn("_refresh_system_telemetry(schedule_next=False)", source)
         self.assertIn("if self._telemetry_refreshing:", source)
         self.assertIn("self.system_telemetry_updated_at", source)
+        self.assertIn('self.snapshot_ollama_value = self._snapshot_line(telemetry_body, "OLLAMA"', source)
 
 
 class GuiShutdownTests(unittest.TestCase):
@@ -280,27 +281,30 @@ class GuiVisualDesignTests(unittest.TestCase):
     def test_command_centre_dashboard_sections_are_present(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         for marker in (
-            "Command Centre", "YOUR PERSONAL AI IS READY", "QUICK LAUNCH",
-            "SYSTEM SNAPSHOT", "LOCAL AI CORE", "Conversation", "Explore tools",
+            "Command Centre", "J.A.R.V.I.S.", "LOCAL INFERENCE",
+            "CONVERSATION", "SYSTEM TELEMETRY", "Workspace",
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, source)
 
     def test_quick_launch_is_consolidated_into_the_right_rail(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn('("◴", "Check the time", "What time is it?"', source)
-        self.assertIn('("♫", "Spotify controls", "__spotify_controls__"', source)
-        self.assertIn("callback = self.open_spotify_controls if command == \"__spotify_controls__\"", source)
+        self.assertIn('self._quick_chip(quick, "◷  Time"', source)
+        self.assertIn('self._quick_chip(quick, "♫  Spotify", self.open_spotify_controls)', source)
+        self.assertIn("self.open_spotify_controls", source)
         self.assertNotIn('self._section_label(sidebar, "QUICK LAUNCH"', source)
 
     def test_system_snapshot_exposes_live_model_context_and_ollama_state(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn('self.snapshot_model_value = self._snapshot_line(snapshot, "SELECTED MODEL"', source)
-        self.assertIn('self.snapshot_context_value = self._snapshot_line(snapshot, "CONTEXT WINDOW"', source)
-        self.assertIn('self.snapshot_ollama_value = self._snapshot_line(snapshot, "OLLAMA CONNECTION"', source)
-        self.assertIn('self.snapshot_voice_value = self._snapshot_line(', source)
+        self.assertIn('self.snapshot_model_value = tk.Label(', source)
+        self.assertIn('text=f"{assistant.get_num_ctx():,} context tokens"', source)
+        self.assertIn('self.snapshot_ollama_value = self._snapshot_line(telemetry_body, "OLLAMA"', source)
+        self.assertIn('self.snapshot_cpu_value = self._snapshot_line(telemetry_body, "CPU USAGE"', source)
+        self.assertIn('self.snapshot_voice_value = tk.Label(', source)
         self.assertIn('"Connected · model ready" if ok', source)
         self.assertIn('self.snapshot_model_value.configure(text=chosen)', source)
+        self.assertIn('_read_windows_system_telemetry()', source)
+        self.assertIn('assistant.get_active_timer_count()', source)
 
     def test_ollama_worker_retries_transient_offline_state_three_times(self):
         app = JarvisApp.__new__(JarvisApp)
@@ -340,9 +344,11 @@ class GuiVisualDesignTests(unittest.TestCase):
     def test_dashboard_collapses_quick_rail_on_narrow_windows(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn("def _adapt_layout", source)
-        self.assertIn("window_width < 1240", source)
-        self.assertIn("self.quick_rail.grid_remove()", source)
-        self.assertIn("self.chat_card.grid_configure(columnspan=2", source)
+        self.assertIn("width < 1120", source)
+        self.assertIn("self.telemetry_panel.grid_remove()", source)
+        self.assertIn("self.hero_panel.grid_remove()", source)
+        self.assertIn("self.quick_actions_panel.pack_forget()", source)
+        self.assertIn("self.composer.pack_forget()", source)
 
     def test_compact_chat_toolbar_moves_secondary_actions_into_more_menu(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
@@ -351,8 +357,29 @@ class GuiVisualDesignTests(unittest.TestCase):
         self.assertIn('self.chat_tools_menu.add_command(label="Retry last request"', source)
         self.assertIn('self.chat_tools_menu.add_command(label="Conversation history"', source)
         self.assertIn('self.chat_tools_more_button.pack(side="left"', source)
-        self.assertIn('self.header_workspace_button.pack_forget()', source)
+        self.assertIn('self.chat_tools_more_button.pack_forget()', source)
         self.assertIn('self.compact_chat_buttons', source)
+
+    def test_toolbar_button_factory_exists_before_chat_layout_builds(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn("def _toolbar_button(", source)
+        self.assertIn('self._toolbar_button(toolbar, "Export"', source)
+        self.assertIn('self._toolbar_button(toolbar, "New"', source)
+
+    def test_command_centre_uses_rounded_surfaces_and_blue_cyan_gradient_accents(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn("def _add_rounded_surface(", source)
+        self.assertIn("def _refresh_rounded_surfaces(", source)
+        self.assertIn("(self.chat_card, 16)", source)
+        self.assertIn("self.header_gradient = tk.Canvas(", source)
+        self.assertIn("self.hero_gradient = tk.Canvas(", source)
+        self.assertIn("self.ambient_canvas = tk.Canvas(", source)
+        self.assertIn("def _paint_ambient_background(", source)
+        self.assertIn("0.08, height * 0.04", source)
+        self.assertIn('first, middle, last = "#2563EB", "#00D8FF", "#38BDF8"', source)
+        self.assertIn("self.composer_gradient = tk.Canvas(", source)
+        self.assertIn('tags=("jarvis-gradient",)', source)
+        self.assertIn("self._add_rounded_surface(content, 14)", source)
 
     def test_workspace_cards_reflow_for_narrow_windows(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
@@ -366,8 +393,9 @@ class GuiVisualDesignTests(unittest.TestCase):
         self.assertIn('command=self.toggle_focus_mode', source)
         self.assertIn('self.root.bind("<Control-Shift-f>", lambda _event: self.toggle_focus_mode())', source)
         self.assertIn('self.hero_panel.grid_remove()', source)
-        self.assertIn("compact = window_width < 1240", source)
-        self.assertIn("collapse = self.focus_mode or window_width < 1120", source)
+        self.assertIn("compact_toolbar = width < 1180", source)
+        self.assertIn("if getattr(self, \"focus_mode\", False):", source)
+        self.assertIn("self.quick_actions_panel.pack_forget()", source)
         self.assertIn("for button in self.compact_chat_buttons", source)
         self.assertIn("self.chat_tools_more_button.pack(side=\"left\"", source)
         self.assertIn('text="Exit focus" if self.focus_mode else "Focus mode"', source)
@@ -394,10 +422,10 @@ class GuiVisualDesignTests(unittest.TestCase):
 
     def test_chat_messages_use_distinct_user_and_assistant_identity_styles(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn('"YOU  ·  MESSAGE"', source)
-        self.assertIn('"J.A.R.V.I.S.  ·  LOCAL INTELLIGENCE"', source)
-        self.assertIn('"#10375B"', source)
-        self.assertIn('"#0E2B43"', source)
+        self.assertIn('heading = "YOU"', source)
+        self.assertIn('heading = "J.A.R.V.I.S.  /  LOCAL INTELLIGENCE"', source)
+        self.assertIn('"#0B2032"', source)
+        self.assertIn('"#091D2D"', source)
 
     def test_window_default_is_large_enough_for_dashboard(self):
         gui_source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
@@ -405,7 +433,34 @@ class GuiVisualDesignTests(unittest.TestCase):
         self.assertIn('settings.get("window_geometry", "1360x860")', gui_source)
         self.assertIn('"window_geometry": "1360x860"', assistant_source)
         self.assertIn("self.root.minsize(1024, 640)", gui_source)
-        self.assertIn("wraplength=260, justify=\"left\"", gui_source)
+        self.assertIn('font=("Segoe UI", 12, "bold")', gui_source)
+
+
+    def test_reference_layout_has_left_navigation_central_chat_and_right_telemetry(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn("self.left_sidebar.grid(row=0, column=0", source)
+        self.assertIn("self.center_shell.grid(row=0, column=1", source)
+        self.assertIn("self.telemetry_panel.grid(row=0, column=2", source)
+        self.assertIn("def _show_view", source)
+        self.assertIn("def toggle_telemetry_panel", source)
+
+    def test_all_new_command_interface_colours_participate_in_theme_switching(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        start = source.index("    def _build_layout")
+        end = source.index("    @staticmethod\n    def _topnav_button", start)
+        interface_source = source[start:end]
+        colours = {value.lower() for value in re.findall(r"#[0-9A-Fa-f]{6}", interface_source)}
+        mapped = {value.lower() for value in jarvis_gui._BASE_COLOR_TO_ROLE}
+        self.assertFalse(colours - mapped, f"Unmapped interface colours: {sorted(colours - mapped)}")
+
+    def test_telemetry_avoids_fictional_hardware_and_network_claims(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        for fictional_value in ("12 ms LATENCY", "Satellite Uplink", "42.8 GB", "36.2°C", "128 tensor cores"):
+            with self.subTest(fictional_value=fictional_value):
+                self.assertNotIn(fictional_value, source)
+        self.assertIn("_read_windows_system_telemetry()", source)
+        self.assertIn("assistant.get_active_timer_count()", source)
+
 
 
 class GuiThemeTests(unittest.TestCase):
@@ -505,6 +560,18 @@ class TimerSoundGuiTests(unittest.TestCase):
         self.assertIn("--hidden-import winsound", build)
 
 
+class MemoryVaultBuildIntegrationTests(unittest.TestCase):
+    def test_memory_vault_module_is_compiled_in_release_and_ci(self):
+        build = (PROJECT_ROOT / "build_release.bat").read_text(encoding="utf-8")
+        workflow = (PROJECT_ROOT / ".github" / "workflows" / "windows-ci.yml").read_text(encoding="utf-8")
+        gui = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn("jarvis_memory.py", build)
+        self.assertIn("jarvis_memory.py", workflow)
+        self.assertIn("import jarvis_memory as memory_store", gui)
+        self.assertIn("def open_memory_vault", gui)
+        self.assertIn("User-approved Memory Vault notes stored locally", (PROJECT_ROOT / "jarvis_memory.py").read_text(encoding="utf-8"))
+
+
 class AllInOneInstallerTests(unittest.TestCase):
     def test_build_downloads_and_signature_checks_ollama_before_packaging(self):
         build = (PROJECT_ROOT / "build_release.bat").read_text(encoding="utf-8")
@@ -537,7 +604,8 @@ class AllInOneInstallerTests(unittest.TestCase):
 
     def test_ai_model_manager_is_exposed_from_sidebar_and_settings(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn('"▦   AI model manager", self.open_model_manager', source)
+        self.assertIn('text="Manage Models"', source)
+        self.assertIn('def open_model_manager', source)
         self.assertIn('text="Manage / download models…"', source)
 
     def test_model_manager_supports_pull_select_and_delete(self):
@@ -572,7 +640,7 @@ if __name__ == "__main__":
 class SpotifyGuiTests(unittest.TestCase):
     def test_sidebar_exposes_spotify_controls(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn('"Spotify controls"', source)
+        self.assertIn('"♫  Spotify", self.open_spotify_controls', source)
         self.assertIn("self.open_spotify_controls", source)
 
     def test_spotify_panel_exposes_transport_and_search_controls(self):
@@ -648,7 +716,7 @@ class ConversationHistoryTests(unittest.TestCase):
 
     def test_diagnostics_panel_excludes_chat_content_and_exposes_log_actions(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn('("Diagnostics", self.open_diagnostics)', source)
+        self.assertIn('self._toolbar_button(toolbar, "Diagnostics", self.open_diagnostics)', source)
         self.assertIn('self.chat_tools_menu.add_command(label="Diagnostics", command=self.open_diagnostics)', source)
         self.assertIn("def _diagnostics_text", source)
         self.assertIn("def open_diagnostics", source)
@@ -659,10 +727,10 @@ class ConversationHistoryTests(unittest.TestCase):
 
     def test_retry_last_request_is_available_in_chat_toolbar(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn('("Retry", self.retry_last_request)', source)
+        self.assertIn('self._toolbar_button(toolbar, "Retry", self.retry_last_request)', source)
         self.assertIn('self.chat_tools_menu.add_command(label="Retry last request", command=self.retry_last_request)', source)
         self.assertIn("def retry_last_request", source)
-        self.assertIn("self.last_user_message = str(message)", source)
+        self.assertIn('if role == "user":\n            self.last_user_message = text', source)
         self.assertIn("self.send_message()", source)
 
     def test_saved_conversation_history_has_keyboard_shortcut(self):
@@ -681,18 +749,19 @@ class ConversationHistoryTests(unittest.TestCase):
     def test_history_browser_is_exposed_in_navigation_and_chat_toolbar(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn("def open_conversation_history", source)
-        self.assertIn('"◷   Conversation history", self.open_conversation_history', source)
-        self.assertIn('("History", self.open_conversation_history)', source)
+        self.assertIn('self._toolbar_button(toolbar, "History", self.open_conversation_history)', source)
+        self.assertIn('self.chat_tools_menu.add_command(label="Conversation history", command=self.open_conversation_history)', source)
         self.assertIn('self.chat_tools_menu.add_command(label="Conversation history", command=self.open_conversation_history)', source)
         self.assertIn('"conversations.json"', source)
 
 
 class V180BrandingRegressionTests(unittest.TestCase):
-    def test_main_gui_uses_generated_jarvis_logo_asset(self):
+    def test_main_gui_uses_vector_drawn_jarvis_core(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn('Path("assets") / "jarvis.png"', source)
-        self.assertIn("self.brand_logo_image = ImageTk.PhotoImage(logo)", source)
-        self.assertIn("self.hero_logo_image = ImageTk.PhotoImage(hero_logo)", source)
+        self.assertIn('brand_mark.create_oval(3, 3, 35, 35, outline="#00D8FF", width=2)', source)
+        self.assertIn('self.core_canvas.create_oval(33, 33, 41, 41, fill="#F1FCFF", outline="")', source)
+        self.assertIn('nav_button("settings", "Settings", "⚙")', source)
+        self.assertIn('self._show_view', source)
 
     def test_build_bundles_the_brand_logo_for_the_main_gui(self):
         build = (PROJECT_ROOT / "build_release.bat").read_text(encoding="utf-8")

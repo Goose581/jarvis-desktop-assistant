@@ -14,3 +14,4 @@ output/
 .env
 # Downloaded and signature-verified Ollama installer (embedded in JARVIS-Setup.exe)
 /vendor/
+admin_stats.json

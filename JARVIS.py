@@ -136,6 +136,8 @@ def load_settings() -> dict[str, Any]:
     """Load a small allowlist of preferences; corrupt settings are non-fatal."""
     defaults: dict[str, Any] = {
         "voice_enabled": True,
+        "voice_id": "",
+        "voice_rate": 205,
         "model": DEFAULT_MODEL,
         "num_ctx": DEFAULT_NUM_CTX,
         "window_geometry": "1360x860",
@@ -155,6 +157,12 @@ def load_settings() -> dict[str, Any]:
             voice_value = raw.get("voice_enabled", defaults["voice_enabled"])
             if isinstance(voice_value, bool):
                 defaults["voice_enabled"] = voice_value
+            voice_id = raw.get("voice_id", "")
+            if isinstance(voice_id, str) and len(voice_id) <= 500:
+                defaults["voice_id"] = voice_id
+            voice_rate = raw.get("voice_rate", 205)
+            if isinstance(voice_rate, int) and not isinstance(voice_rate, bool) and 100 <= voice_rate <= 260:
+                defaults["voice_rate"] = voice_rate
             settings_version = raw.get("settings_version", 0)
             if not isinstance(settings_version, int) or isinstance(settings_version, bool):
                 settings_version = 0
@@ -191,7 +199,7 @@ def load_settings() -> dict[str, Any]:
 
 def save_settings(**changes: Any) -> None:
     """Validate and atomically save supported preferences, without write races."""
-    allowed = {"voice_enabled", "model", "num_ctx", "window_geometry", "theme", "timer_sound_enabled", "timer_sound_id"}
+    allowed = {"voice_enabled", "voice_id", "voice_rate", "model", "num_ctx", "window_geometry", "theme", "timer_sound_enabled", "timer_sound_id"}
     unknown = set(changes) - allowed
     if unknown:
         raise ValueError(f"Unsupported settings: {', '.join(sorted(unknown))}")
@@ -199,6 +207,10 @@ def save_settings(**changes: Any) -> None:
         raise ValueError("voice_enabled must be a boolean.")
     if "timer_sound_enabled" in changes and not isinstance(changes["timer_sound_enabled"], bool):
         raise ValueError("timer_sound_enabled must be a boolean.")
+    if "voice_id" in changes and (not isinstance(changes["voice_id"], str) or len(changes["voice_id"]) > 500):
+        raise ValueError("The selected speech voice is invalid.")
+    if "voice_rate" in changes and (isinstance(changes["voice_rate"], bool) or not isinstance(changes["voice_rate"], int) or not 100 <= changes["voice_rate"] <= 260):
+        raise ValueError("Speech rate must be a whole number from 100 to 260.")
     if "timer_sound_id" in changes and (not isinstance(changes["timer_sound_id"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", changes["timer_sound_id"])):
         raise ValueError("The selected alarm sound is invalid.")
     if "model" in changes:
@@ -236,6 +248,8 @@ NUM_CTX = int(_settings.get("num_ctx", DEFAULT_NUM_CTX))
 voice_enabled = bool(_settings.get("voice_enabled", True))
 timer_sound_enabled = bool(_settings.get("timer_sound_enabled", True))
 timer_sound_id = str(_settings.get("timer_sound_id", "classic"))
+speech_voice_id = str(_settings.get("voice_id", ""))
+speech_rate = int(_settings.get("voice_rate", 205))
 
 
 def get_app_version() -> str:
@@ -341,6 +355,12 @@ def _speech_worker() -> None:
                 return
             if not voice_enabled:
                 continue
+            if speech_voice_id:
+                try:
+                    engine.setProperty("voice", speech_voice_id)
+                except Exception as voice_error:
+                    log_error("The selected speech voice could not be applied; using the Windows default voice.", voice_error)
+            engine.setProperty("rate", speech_rate)
             engine.say(message)
             engine.runAndWait()
         except Exception as error:
@@ -356,6 +376,89 @@ def _safe_console_message(message: str) -> None:
             print(message, file=stream, flush=True)
         except Exception:
             pass
+
+
+def list_speech_voices() -> list[dict[str, str]]:
+    """List locally installed Windows TTS voices through pyttsx3."""
+    try:
+        import pyttsx3
+        engine = pyttsx3.init()
+        voices = []
+        for voice in engine.getProperty("voices") or []:
+            identifier = str(getattr(voice, "id", "") or "")
+            name = str(getattr(voice, "name", "") or identifier)
+            if identifier:
+                voices.append({"id": identifier[:500], "name": name[:120]})
+        try:
+            engine.stop()
+        except Exception:
+            pass
+        return voices
+    except Exception as error:
+        log_error("Could not list locally installed speech voices.", error)
+        return []
+
+
+def set_speech_preferences(voice_id: str = "", rate: int = 205) -> tuple[str, int]:
+    """Persist a locally installed TTS voice and a safe speech rate."""
+    global speech_voice_id, speech_rate
+    if not isinstance(voice_id, str) or len(voice_id) > 500:
+        raise ValueError("The selected speech voice is invalid.")
+    if isinstance(rate, bool) or not isinstance(rate, int) or not 100 <= rate <= 260:
+        raise ValueError("Speech rate must be a whole number from 100 to 260.")
+    save_settings(voice_id=voice_id, voice_rate=rate)
+    speech_voice_id, speech_rate = voice_id, rate
+    return speech_voice_id, speech_rate
+
+
+def generate_local_text(prompt: str, system_prompt: str = "", max_output_tokens: int = 320) -> str:
+    """Generate a text draft with the currently selected local Ollama model."""
+    value = str(prompt).strip()
+    if not value or len(value) > 8_000:
+        raise ValueError("The prompt must contain 1–8,000 characters.")
+    if isinstance(max_output_tokens, bool) or not isinstance(max_output_tokens, int):
+        raise ValueError("The output limit must be a whole number.")
+    client = create_ollama_client()
+    messages = []
+    if system_prompt:
+        messages.append({"role": "system", "content": str(system_prompt)[:2_000]})
+    messages.append({"role": "user", "content": value})
+    response = client.chat(
+        model=MODEL_NAME, messages=messages, keep_alive=OLLAMA_KEEP_ALIVE,
+        options=ollama_chat_options(max_output_tokens),
+    )
+    content = str(getattr(response.message, "content", "") or "").strip()
+    if not content:
+        raise RuntimeError("Ollama returned an empty response.")
+    return content
+
+
+def process_image_request(image_path: str | Path, prompt: str) -> str:
+    """Send one explicitly selected image to a vision-capable local Ollama model."""
+    path = Path(image_path)
+    question = str(prompt).strip()
+    if not question or len(question) > 2_000:
+        raise ValueError("Enter a question with no more than 2,000 characters.")
+    if not path.is_file():
+        raise FileNotFoundError("The selected screen image is no longer available.")
+    if path.stat().st_size > 12 * 1024 * 1024:
+        raise ValueError("The selected image is larger than the 12 MB safety limit.")
+    image_bytes = path.read_bytes()
+    client = create_ollama_client()
+    response = client.chat(
+        model=MODEL_NAME,
+        messages=[
+            {"role": "system", "content": "Describe only what is visible in the user-selected image. Be clear about uncertainty. Do not infer personal identity or sensitive attributes."},
+            {"role": "user", "content": question, "images": [image_bytes]},
+        ],
+        keep_alive=OLLAMA_KEEP_ALIVE,
+        options=ollama_chat_options(384),
+    )
+    content = str(getattr(response.message, "content", "") or "").strip()
+    if not content:
+        raise RuntimeError("The selected Ollama model returned an empty image response.")
+    speak(content)
+    return content
 
 
 def speak(message: str) -> None:
@@ -2058,7 +2161,7 @@ OLLAMA_TOOL_SCHEMAS: list[dict[str, Any]] = [
     _ollama_tool("type_text", "Paste the exact supplied text into the currently focused application.",
                  {"text": {"type": "string", "description": "The complete exact text to paste."}}, ("text",)),
     _ollama_tool("cancel_timers", "Cancel all active timers.", {}),
-    _ollama_tool("workspace_action", "Use one of J.A.R.V.I.S.'s 25 deterministic Workspace utilities. Pass the user's action as a concise command, preserving any exact text or values.",
+    _ollama_tool("workspace_action", "Use one of J.A.R.V.I.S.'s 45 deterministic Workspace utilities. Pass the user's action as a concise command, preserving any exact text or values.",
                  {"command": {"type": "string", "description": "A Workspace command such as 'Convert 5 miles to km', 'Generate a UUID', or 'List my tasks'."}}, ("command",)),
     _ollama_tool("spotify_control", "Control Spotify: open, play/pause, skip tracks, search, set or adjust Spotify-only volume, check volume, or mute/unmute Spotify. Volume changes use Spotify's own Windows audio session and never change the system master volume or other apps.",
                  {"action": {"type": "string", "description": "One of open, play_pause, next, previous, search, get_volume, set_volume, volume_up, volume_down, mute or unmute."}, "query": {"type": "string", "description": "Optional music search phrase. Required when action is search."}, "level": {"type": "number", "description": "Optional Spotify volume percentage (0-100) for set_volume, or adjustment amount for volume_up/volume_down."}}, ("action",)),
