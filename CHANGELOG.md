@@ -1,3 +1,11 @@
+## v1.9.0 — Glass-tech interface refinement and alarm reliability
+- Refine the Command Centre with layered glass-inspired surfaces, midnight-navy foundations and J.A.R.V.I.S. blue/turquoise accents, while avoiding a direct Apple/macOS imitation.
+- Keep the current Tkinter rendering honest: the glass effect uses layered solid colours and edge highlights, not true backdrop blur or native acrylic.
+- Accept uppercase characters in imported alarm IDs and add a persistence regression test.
+- Remove the unsupported `pygame.mixer.music.get_length()` call from the MP3 playback fallback; add a regression test that exercises playback without that method.
+- Accept smaller valid saved window dimensions to avoid rejecting legitimate window geometry.
+- Synchronise application, launcher, installer, build and Windows CI artifact versions at v1.9.0.
+
 ## v1.8.0 — GUI redesign and quality update
 - Added focused persistence tests for Quick Notes create/update/delete and reminder due/dismiss/reload behaviour.
 - Added a keyboard-first command palette on Ctrl+K for searching and launching common J.A.R.V.I.S. actions.

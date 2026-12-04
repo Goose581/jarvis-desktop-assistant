@@ -172,7 +172,9 @@ class SystemTelemetryTests(unittest.TestCase):
 
     def test_command_centre_displays_live_telemetry_and_unavailable_fallback(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn("LIVE SYSTEM TELEMETRY", source)
+        self.assertIn('text="LIVE SYSTEM", bg=BG, fg=ACCENT', source)
+        self.assertIn('value_label.pack(side="right", padx=(5, 0))', source)
+        self.assertIn('row.pack(fill="x", padx=8, pady=4)', source)
         self.assertIn('"cpu": "Unavailable"', source)
         self.assertIn('values.get("memory", "Unavailable")', source)
         self.assertIn('values.get("disk", "Unavailable")', source)
@@ -284,6 +286,13 @@ class GuiVisualDesignTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, source)
 
+    def test_quick_launch_is_consolidated_into_the_right_rail(self):
+        source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
+        self.assertIn('("◴", "Check the time", "What time is it?"', source)
+        self.assertIn('("♫", "Spotify controls", "__spotify_controls__"', source)
+        self.assertIn("callback = self.open_spotify_controls if command == \"__spotify_controls__\"", source)
+        self.assertNotIn('self._section_label(sidebar, "QUICK LAUNCH"', source)
+
     def test_system_snapshot_exposes_live_model_context_and_ollama_state(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn('self.snapshot_model_value = self._snapshot_line(snapshot, "SELECTED MODEL"', source)
@@ -358,7 +367,7 @@ class GuiVisualDesignTests(unittest.TestCase):
         self.assertIn('self.root.bind("<Control-Shift-f>", lambda _event: self.toggle_focus_mode())', source)
         self.assertIn('self.hero_panel.grid_remove()', source)
         self.assertIn("compact = window_width < 1240", source)
-        self.assertIn("collapse = self.focus_mode or compact", source)
+        self.assertIn("collapse = self.focus_mode or window_width < 1120", source)
         self.assertIn("for button in self.compact_chat_buttons", source)
         self.assertIn("self.chat_tools_more_button.pack(side=\"left\"", source)
         self.assertIn('text="Exit focus" if self.focus_mode else "Focus mode"', source)

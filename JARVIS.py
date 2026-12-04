@@ -39,7 +39,7 @@ import jarvis_spotify as spotify
 spotify_control = spotify.spotify_control
 
 APP_NAME = "J.A.R.V.I.S."
-APP_VERSION = "1.8.0"
+APP_VERSION = "1.9.0"
 # Recommended lightweight model for J.A.R.V.I.S. on the user's 16 GB DDR3 PC.
 DEFAULT_MODEL = "gemma4:e2b"
 LEGACY_DEFAULT_MODELS = {"llama3.2:1b"}
@@ -127,7 +127,9 @@ def _valid_window_geometry(value: Any) -> bool:
     if not match:
         return False
     width, height = int(match.group(1)), int(match.group(2))
-    return 860 <= width <= 10000 and 620 <= height <= 10000
+    # Tk can report a smaller transient geometry during DPI changes or while
+    # the window is being restored. Keep sensible bounds without rejecting it.
+    return 320 <= width <= 10000 and 240 <= height <= 10000
 
 
 def load_settings() -> dict[str, Any]:
@@ -178,7 +180,7 @@ def load_settings() -> dict[str, Any]:
             if isinstance(timer_sound, bool):
                 defaults["timer_sound_enabled"] = timer_sound
             sound_id = raw.get("timer_sound_id", "classic")
-            if isinstance(sound_id, str) and re.fullmatch(r"[a-z0-9_-]{1,48}", sound_id):
+            if isinstance(sound_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,48}", sound_id):
                 defaults["timer_sound_id"] = sound_id
         except FileNotFoundError:
             pass
@@ -197,7 +199,7 @@ def save_settings(**changes: Any) -> None:
         raise ValueError("voice_enabled must be a boolean.")
     if "timer_sound_enabled" in changes and not isinstance(changes["timer_sound_enabled"], bool):
         raise ValueError("timer_sound_enabled must be a boolean.")
-    if "timer_sound_id" in changes and (not isinstance(changes["timer_sound_id"], str) or not re.fullmatch(r"[a-z0-9_-]{1,48}", changes["timer_sound_id"])):
+    if "timer_sound_id" in changes and (not isinstance(changes["timer_sound_id"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", changes["timer_sound_id"])):
         raise ValueError("The selected alarm sound is invalid.")
     if "model" in changes:
         model = changes["model"]
@@ -1097,6 +1099,58 @@ def _selected_alarm_path(sound_id: str | None = None) -> Path:
     return _selected_alarm_path("classic")
 
 
+def _mci_command(command: str) -> None:
+    """Send a Unicode command to Windows Media Control Interface (MCI)."""
+    import ctypes
+
+    winmm = ctypes.WinDLL("winmm")
+    send = winmm.mciSendStringW
+    send.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_void_p]
+    send.restype = ctypes.c_uint
+    get_error = winmm.mciGetErrorStringW
+    get_error.argtypes = [ctypes.c_uint, ctypes.c_wchar_p, ctypes.c_uint]
+    get_error.restype = ctypes.c_int
+    response = ctypes.create_unicode_buffer(256)
+    result = send(command, response, len(response), None)
+    if result:
+        detail = ctypes.create_unicode_buffer(256)
+        get_error(result, detail, len(detail))
+        message = detail.value or f"MCI error {result}"
+        raise OSError(message)
+
+
+def _play_mp3_with_mci(path: Path) -> None:
+    """Play MP3 using Windows' native media backend, independent of SDL codecs."""
+    # Close a stale alias left by an interrupted previous playback.
+    try:
+        _mci_command("close jarvis_alarm")
+    except OSError:
+        pass
+    quoted_path = str(path.resolve()).replace('"', '')
+    _mci_command(f'open "{quoted_path}" type mpegvideo alias jarvis_alarm')
+    try:
+        _mci_command("play jarvis_alarm repeat")
+    except Exception:
+        try:
+            _mci_command("close jarvis_alarm")
+        except OSError:
+            pass
+        raise
+
+
+def _play_mp3_with_pygame(path: Path) -> None:
+    """Fallback MP3 player for Windows builds where MCI cannot decode the file."""
+    import pygame
+
+    if not pygame.mixer.get_init():
+        pygame.mixer.init()
+    pygame.mixer.music.load(str(path))
+    # pygame.mixer.music has no get_length() API in pygame-ce/pygame.
+    # Import-time validation checks the MP3 container; playback itself is the
+    # reliable decoder check. Avoid calling a nonexistent API before play().
+    pygame.mixer.music.play(loops=-1)
+
+
 def _stop_audio_backend() -> None:
     """Stop only the backend that actually owns the current alarm stream."""
     global _sound_playback_backend
@@ -1108,6 +1162,16 @@ def _stop_audio_backend() -> None:
     elif backend == "winsound":
         import winsound
         winsound.PlaySound(None, 0)
+    elif backend == "mci":
+        # MCI may already have closed itself after a Windows audio-device change.
+        try:
+            _mci_command("stop jarvis_alarm")
+        except OSError:
+            pass
+        try:
+            _mci_command("close jarvis_alarm")
+        except OSError:
+            pass
 
 
 def _play_alarm_file(path: Path, seconds: float, kind: str) -> bool:
@@ -1124,20 +1188,20 @@ def _play_alarm_file(path: Path, seconds: float, kind: str) -> bool:
             if _sound_playback_backend is not None:
                 _stop_audio_backend()
             if path.suffix.lower() == ".mp3":
-                import pygame
-                if not pygame.mixer.get_init():
-                    pygame.mixer.init()
-                # Some SDL_mixer/MP3 decoder combinations report 0 or -1
-                # for get_length() even after a valid stream has loaded. Treat
-                # those values as unknown rather than rejecting playable MP3s.
-                pygame.mixer.music.load(str(path))
-                duration = pygame.mixer.music.get_length()
-                if duration > 0 and duration < 0.25:
-                    raise ValueError("MP3 audio must be at least 0.25 seconds long.")
-                if duration > 60:
-                    raise ValueError("MP3 audio must be no longer than 60 seconds.")
-                _sound_playback_backend = "pygame"
-                pygame.mixer.music.play(loops=-1)
+                # Prefer Windows' built-in MP3 decoder. This avoids relying on
+                # SDL_mixer codec support being present in a PyInstaller build.
+                try:
+                    _play_mp3_with_mci(path)
+                    _sound_playback_backend = "mci"
+                except Exception as mci_error:
+                    try:
+                        _play_mp3_with_pygame(path)
+                        _sound_playback_backend = "pygame"
+                    except Exception as pygame_error:
+                        raise RuntimeError(
+                            "MP3 playback failed with both Windows Media Control "
+                            f"({mci_error}) and pygame ({pygame_error})."
+                        ) from pygame_error
             else:
                 import winsound
                 winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP | winsound.SND_NODEFAULT)
@@ -1240,9 +1304,11 @@ def set_timer(seconds: float, label: str = "Timer") -> str:
     deadline = time.monotonic() + seconds
     holder: dict[str, threading.Timer] = {}
 
+    completion_message = f"Your {safe_label} has finished."
+
     def announce_finished() -> None:
         try:
-            speak(f"Your {safe_label} has finished.")
+            speak(completion_message)
         except Exception as error:
             log_error("Timer completion announcement failed.", error)
 
@@ -1254,7 +1320,18 @@ def set_timer(seconds: float, label: str = "Timer") -> str:
             if timer is not None:
                 _active_timers.discard(timer)
 
+        # Timer callbacks run on a worker thread. Queue the visible message
+        # through the GUI callback rather than touching Tk from this thread.
+        callback = ui_message_callback
+        if callback is not None:
+            try:
+                callback(completion_message)
+            except Exception as error:
+                log_error("Could not display the timer completion message.", error)
+
         try:
+            # Respect the saved sound preference; failures are logged by
+            # play_timer_sound while disabled sound remains intentionally silent.
             alarm_started = play_timer_sound()
         except Exception as error:
             log_error("Timer completion sound failed.", error)
