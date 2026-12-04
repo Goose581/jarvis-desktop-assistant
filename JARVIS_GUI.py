@@ -2537,7 +2537,10 @@ class JarvisApp:
                     progress_status.configure(text=f"{tag} selected. Press Save in Assistant Settings to apply it.")
                 else:
                     assistant.set_model_name(tag)
-                    self.model_label.configure(text=f"{tag} · {assistant.get_num_ctx():,} token context · On-device")
+                    self.snapshot_model_value.configure(text=tag)
+                    self.snapshot_context_value.configure(text=f"{assistant.get_num_ctx():,} context tokens · On-device")
+                    self.hero_model_label.configure(text=tag)
+                    self.hero_context_label.configure(text=f"{assistant.get_num_ctx():,} context")
                     progress_status.configure(text=f"{tag} is now the active assistant model.")
             except Exception as error:
                 messagebox.showerror("Could not select model", str(error), parent=window)
