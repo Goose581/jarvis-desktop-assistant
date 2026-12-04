@@ -711,7 +711,7 @@ class JarvisWebViewBridge:
             prompt = companion.build_reply_prompt(
                 _safe_text(source_text, 5000, "Source text"),
                 _safe_text(tone, 40, "Tone") or "polite",
-                _safe_text(context, 2000, "Context"),
+                _safe_text(context, 1200, "Context"),
             )
             draft = assistant.generate_local_text(prompt, max_output_tokens=384)
             return {"ok": True, "draft": draft[:12000]}
