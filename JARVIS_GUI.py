@@ -381,6 +381,7 @@ class JarvisApp:
         self._notified_reminder_ids: set[str] = set()
         self._draft_save_job: str | None = None
         self._telemetry_refreshing = False
+        self._rounded_surfaces: list[tuple[tk.Widget, tk.Canvas, int]] = []
         settings = assistant.load_settings()
         user_data = assistant.user_data_dir()
         self.character_store = companion.CharacterProfileStore(user_data / "character_profiles.json")
@@ -515,6 +516,8 @@ class JarvisApp:
             )
         except tk.TclError:
             pass
+        self._refresh_rounded_surfaces()
+        self._paint_gradient_strips()
 
     # ----------------------------- UI construction -----------------------------
 
@@ -635,6 +638,7 @@ class JarvisApp:
 
         profile = tk.Frame(self.left_sidebar, bg="#0B1D31",
                            highlightthickness=1, highlightbackground="#1B405A")
+        self.profile_panel = profile
         profile.grid(row=2, column=0, sticky="ew", padx=12, pady=13)
         profile.grid_columnconfigure(1, weight=1)
         avatar = tk.Label(profile, text="J", bg="#123A55", fg="#75E7F3",
@@ -653,6 +657,7 @@ class JarvisApp:
 
         header = tk.Frame(self.center_shell, bg="#071124",
                           highlightthickness=1, highlightbackground="#18364F")
+        self.header_panel = header
         header.grid(row=0, column=0, sticky="ew", pady=(0, 10))
         header.grid_columnconfigure(0, weight=1)
         title_stack = tk.Frame(header, bg="#071124")
@@ -694,6 +699,11 @@ class JarvisApp:
             font=("Segoe UI", 8, "bold"), padx=10, pady=7, cursor="hand2",
         )
         self.telemetry_toggle_button.pack(side="left")
+        self.header_gradient = tk.Canvas(
+            header, height=3, bg="#071124", highlightthickness=0, bd=0, takefocus=0,
+        )
+        self.header_gradient.grid(row=1, column=0, columnspan=2, sticky="ew")
+        self.header_gradient.bind("<Configure>", self._paint_gradient_strips, add="+")
 
         # Stage keeps the primary conversation mounted so history and draft state
         # remain intact while the secondary navigation pages are displayed.
@@ -742,6 +752,11 @@ class JarvisApp:
                                            bg="#071124", fg="#A2B9CA",
                                            font=("Segoe UI", 7))
         self.hero_context_label.pack(anchor="e", pady=(2, 0))
+        self.hero_gradient = tk.Canvas(
+            self.hero_panel, height=4, bg="#071124", highlightthickness=0, bd=0, takefocus=0,
+        )
+        self.hero_gradient.grid(row=1, column=0, columnspan=3, sticky="ew")
+        self.hero_gradient.bind("<Configure>", self._paint_gradient_strips, add="+")
 
         # Chat panel: all messages continue to use the existing assistant pipeline.
         self.chat_card = tk.Frame(self.command_view, bg="#08192A",
@@ -888,6 +903,7 @@ class JarvisApp:
         tk.Frame(self.telemetry_panel, bg="#193C55", height=1).grid(row=3, column=0, sticky="ew", padx=14, pady=(13, 8))
         model_block = tk.Frame(self.telemetry_panel, bg="#0B1D31",
                                highlightthickness=1, highlightbackground="#1B405A")
+        self.model_block = model_block
         model_block.grid(row=4, column=0, sticky="ew", padx=12, pady=(0, 8))
         tk.Label(model_block, text="LOCAL MODEL", bg="#0B1D31", fg="#7F9BB2",
                  font=("Segoe UI", 7, "bold")).pack(anchor="w", padx=10, pady=(9, 2))
@@ -952,6 +968,14 @@ class JarvisApp:
         self.root.bind("<Control-Shift-f>", lambda _event: self.toggle_focus_mode())
         self.root.bind("<Control-Shift-space>", lambda _event: self.toggle_cursor_companion())
         self.root.bind("<Escape>", lambda _event: self.toggle_focus_mode() if self.focus_mode else None)
+
+        # Round the main surfaces without introducing a new GUI dependency.
+        for surface, radius in (
+            (self.left_sidebar, 14), (self.header_panel, 12), (self.hero_panel, 14),
+            (self.chat_card, 14), (self.composer, 12), (self.telemetry_panel, 14),
+            (self.profile_panel, 10), (self.model_block, 10),
+        ):
+            self._add_rounded_surface(surface, radius)
 
         def update_clock() -> None:
             try:
@@ -1236,6 +1260,102 @@ class JarvisApp:
         self._adapt_layout()
 
     @staticmethod
+    def _toolbar_button(parent: tk.Widget, text: str, command, accent: bool = False) -> tk.Button:
+        """Create a compact, theme-consistent action in the conversation toolbar."""
+        button = tk.Button(
+            parent, text=text, command=command,
+            bg="#0C344A" if accent else "#10283D",
+            fg="#43D8E8" if accent else "#B8D6E8",
+            activebackground="#16435B", activeforeground="#F4FAFF",
+            relief="flat", bd=0,
+            font=("Segoe UI", 7, "bold" if accent else "normal"),
+            padx=8, pady=5, cursor="hand2",
+            highlightthickness=1, highlightbackground="#19445E",
+            highlightcolor="#00BBDD",
+        )
+        button.pack(side="left", padx=(0, 3))
+        return button
+
+    def _add_rounded_surface(self, widget: tk.Widget, radius: int = 12) -> None:
+        """Mask square frame corners with parent-coloured quarter-circle cut-outs."""
+        try:
+            surface_colour = str(widget.cget("bg"))
+            outside_colour = str(widget.master.cget("bg"))
+            border_colour = str(widget.cget("highlightbackground"))
+        except tk.TclError:
+            return
+        radius = max(6, min(18, int(radius)))
+        corners = (
+            ((0, 0, radius * 2, radius * 2), {"x": 0, "y": 0}),
+            ((-radius, 0, radius, radius * 2), {"relx": 1.0, "x": -radius, "y": 0}),
+            ((0, -radius, radius * 2, radius), {"x": 0, "rely": 1.0, "y": -radius}),
+            ((-radius, -radius, radius, radius), {"relx": 1.0, "x": -radius, "rely": 1.0, "y": -radius}),
+        )
+        for oval_coords, placement in corners:
+            mask = tk.Canvas(
+                widget, width=radius, height=radius, bg=outside_colour,
+                highlightthickness=0, bd=0, takefocus=0,
+            )
+            oval = mask.create_oval(
+                *oval_coords, fill=surface_colour, outline=border_colour, width=1,
+            )
+            mask.place(width=radius, height=radius, **placement)
+            mask.lift()
+            self._rounded_surfaces.append((widget, mask, oval))
+
+    def _refresh_rounded_surfaces(self) -> None:
+        """Keep the rounded-corner masks aligned when a user changes app theme."""
+        for widget, mask, oval in getattr(self, "_rounded_surfaces", []):
+            try:
+                outside_colour = str(widget.master.cget("bg"))
+                surface_colour = str(widget.cget("bg"))
+                border_colour = str(widget.cget("highlightbackground"))
+                mask.configure(bg=outside_colour)
+                mask.itemconfigure(oval, fill=surface_colour, outline=border_colour)
+                mask.lift()
+            except tk.TclError:
+                continue
+
+    def _paint_gradient_strips(self, event=None) -> None:
+        """Paint a clean blue-to-cyan gradient accent used by the HTML-inspired palette."""
+        if event is not None:
+            canvases = [event.widget]
+        else:
+            canvases = [
+                getattr(self, "header_gradient", None),
+                getattr(self, "hero_gradient", None),
+            ]
+        palette = THEMES.get(getattr(self, "theme_name", "midnight"), THEMES["midnight"])
+        first = palette.get("BLUE", "#2563EB")
+        middle = palette.get("ACCENT", "#00BBDD")
+        last = palette.get("ACCENT_HOVER", "#2ED7E8")
+        for canvas in canvases:
+            if canvas is None:
+                continue
+            try:
+                if not canvas.winfo_exists():
+                    continue
+                width = max(1, canvas.winfo_width())
+                height = max(2, canvas.winfo_height())
+                segments = max(16, min(120, width // 6))
+                canvas.delete("jarvis-gradient")
+                for index in range(segments):
+                    position = index / max(1, segments - 1)
+                    colour = (
+                        _mix_color(first, middle, position * 2)
+                        if position <= 0.5
+                        else _mix_color(middle, last, (position - 0.5) * 2)
+                    )
+                    x1 = round(width * index / segments)
+                    x2 = round(width * (index + 1) / segments) + 1
+                    canvas.create_rectangle(
+                        x1, 0, x2, height, fill=colour, outline="",
+                        tags=("jarvis-gradient",),
+                    )
+            except tk.TclError:
+                continue
+
+    @staticmethod
     def _topnav_button(parent: tk.Widget, text: str, command, active: bool = False) -> tk.Button:
         button = tk.Button(parent, text=text, command=command,
             bg="#10283D" if active else "#071525", fg=ACCENT if active else MUTED,
@@ -1270,6 +1390,8 @@ class JarvisApp:
     def _adapt_layout(self, event: tk.Event | None = None) -> None:
         """Collapse the telemetry rail on narrow windows and retain readable chat controls."""
         if event is not None and event.widget is not self.root:
+            return
+        if not hasattr(self, "chat_tools_more_button") or not hasattr(self, "compact_chat_buttons"):
             return
         try:
             width = self.root.winfo_width()
