@@ -172,6 +172,8 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
 .admin-error{padding:8px 10px;border:1px solid var(--line);border-radius:9px;color:var(--muted);font:9px Consolas,monospace;overflow-wrap:anywhere}
 .focus-mode .core-banner,.focus-mode .quick-chips,.focus-mode .telemetry{display:none!important}
 .focus-mode .shell{grid-template-columns:220px minmax(0,1fr)}
+.telemetry-hidden .shell{grid-template-columns:252px minmax(420px,1fr)}
+.telemetry-hidden .telemetry{display:none}
 @media(max-width:780px){.modal-backdrop{padding:8px}.modal{width:98vw;max-height:96vh}.modal-content{padding:12px}}
 
 .hidden{display:none!important}
@@ -217,6 +219,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
         <button class="icon-btn" id="retry-last" title="Retry last request">⟳</button>
         <button class="icon-btn" id="open-palette" title="Command palette · Ctrl+K">⌕</button>
         <button class="icon-btn" id="focus-mode" title="Focus mode">◱</button>
+        <button class="icon-btn" id="toggle-telemetry" title="Show / hide telemetry rail">▤</button>
         <button class="icon-btn" id="cursor-shortcut" title="Cursor Companion · Ctrl+Shift+Space">✧</button>
         <button class="icon-btn" id="reset-chat" title="Clear conversation">↺</button>
       </div>
@@ -393,6 +396,9 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     const time=document.createElement("span");time.textContent=timeLabel||new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
     if(role==="user"){meta.append(time,name);column.append(meta);const bubble=document.createElement("div");bubble.className="bubble";bubble.textContent=message;column.append(bubble);wrapper.append(column,avatar);}
     else{meta.append(name,time);column.append(meta);const bubble=document.createElement("div");bubble.className="bubble";bubble.textContent=message;column.append(bubble);wrapper.append(avatar,column);}
+    const copy=make("button","chip","Copy");copy.style.marginTop="5px";copy.style.padding="5px 9px";
+    copy.addEventListener("click",async()=>{try{const result=await call("copy_to_clipboard",message);toast(result.ok?"Message copied.":result.error);}catch(e){toast(e.message);}});
+    column.append(copy);
     $("messages").append(wrapper);$("chat-stream").scrollTop=$("chat-stream").scrollHeight;
   }
   async function call(method,...args){
@@ -455,7 +461,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     fillSelect("profile-select",data.profiles||[],"name","name",data.profile);
     fillSelect("model-select",(data.models||[]).map(name=>({name})).concat((data.models||[]).includes(data.model)?[]:[{name:data.model}]),"name","name",data.model);
     $("context-select").value=String(data.num_ctx||4096);
-    fillSelect("alarm-select",data.alarms||[],"id","name",data.timer_sound_id);
+    fillSelect("alarm-select",(data.alarms||[]).map(item=>({...item,label:item.name+" · "+item.kind})),"id","label",data.timer_sound_id);
     $("setup-state").textContent=data.setup_completed?"Complete":"Not completed";
     $("alarm-enabled").classList.toggle("on",!!data.timer_sound_enabled);
     $("alarm-enabled").setAttribute("aria-checked",String(!!data.timer_sound_enabled));
@@ -1078,6 +1084,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   $("open-palette").addEventListener("click",openPalette);$("open-palette-tools").addEventListener("click",openPalette);
   $("open-reply-writer").addEventListener("click",()=>{showView("knowledge");$("reply-source").focus();});
   $("focus-mode").addEventListener("click",toggleFocusMode);
+  $("toggle-telemetry").addEventListener("click",()=>{document.body.classList.toggle("telemetry-hidden");$("toggle-telemetry").textContent=document.body.classList.contains("telemetry-hidden")?"▣":"▤";});
   $("cursor-shortcut").addEventListener("click",toggleCursorWindow);$("open-cursor-companion").addEventListener("click",toggleCursorWindow);
   $("open-setup-wizard").addEventListener("click",openSetupWizard);
   $("open-job-centre").addEventListener("click",openJobCentre);
