@@ -716,7 +716,7 @@ class V180BrandingRegressionTests(unittest.TestCase):
     def test_main_gui_uses_generated_jarvis_logo_asset(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn('brand_mark.create_oval(3, 3, 35, 35, outline="#00D8FF", width=2)', source)
-        self.assertIn('brand_mark.create_oval(33, 33, 41, 41, fill="#F1FCFF", outline="")', source)
+        self.assertIn('self.core_canvas.create_oval(33, 33, 41, 41, fill="#F1FCFF", outline="")', source)
         self.assertIn('nav_button("settings", "Settings", "⚙")', source)
         self.assertIn('self._show_view', source)
 
