@@ -681,13 +681,6 @@ class JarvisApp:
 
         toolbar = tk.Frame(chat_header, bg="#08192A")
         toolbar.grid(row=0, column=2, sticky="e")
-        self.compact_chat_buttons = []
-        self.compact_chat_buttons.append(self._toolbar_button(toolbar, "Export", self.export_chat))
-        self.compact_chat_buttons.append(self._toolbar_button(toolbar, "New chat", self.clear_chat, accent=True))
-        self.compact_chat_buttons.append(self._toolbar_button(toolbar, "Diagnostics", self.open_diagnostics))
-        self.compact_chat_buttons.append(self._toolbar_button(toolbar, "Retry", self.retry_last_request))
-        self.compact_chat_buttons.append(self._toolbar_button(toolbar, "History", self.open_conversation_history))
-        self.chat_tools_more_button = self._toolbar_button(toolbar, "More  ⋯", self.open_command_palette)
         self.chat_tools_menu = tk.Menu(self.root, tearoff=False, bg="#10283D", fg=TEXT,
                                        activebackground="#16435B", activeforeground=ACCENT)
         self.chat_tools_menu.add_command(label="Export conversation", command=self.export_chat)
@@ -695,6 +688,20 @@ class JarvisApp:
         self.chat_tools_menu.add_command(label="Diagnostics", command=self.open_diagnostics)
         self.chat_tools_menu.add_command(label="Retry last request", command=self.retry_last_request)
         self.chat_tools_menu.add_command(label="Conversation history", command=self.open_conversation_history)
+        self.compact_chat_buttons = []
+        self.compact_chat_buttons.append(self._toolbar_button(toolbar, "Export", self.export_chat))
+        self.compact_chat_buttons.append(self._toolbar_button(toolbar, "New chat", self.clear_chat, accent=True))
+        self.compact_chat_buttons.append(self._toolbar_button(toolbar, "Diagnostics", self.open_diagnostics))
+        self.compact_chat_buttons.append(self._toolbar_button(toolbar, "Retry", self.retry_last_request))
+        self.compact_chat_buttons.append(self._toolbar_button(toolbar, "History", self.open_conversation_history))
+        self.chat_tools_more_button = tk.Menubutton(
+            toolbar, text="More  ⋯", menu=self.chat_tools_menu,
+            bg="#08192A", fg=ACCENT, activebackground="#102B40", activeforeground=TEXT,
+            relief="flat", bd=0, font=("Segoe UI", 7, "bold"),
+            padx=8, pady=4, cursor="hand2", highlightthickness=0,
+        )
+        self.chat_tools_more_button.pack(side="left", padx=(0, 3))
+        self.chat_tools_more_button.pack_forget()
 
         transcript_shell = tk.Frame(self.chat_card, bg="#08192A")
         transcript_shell.grid(row=1, column=0, sticky="nsew", padx=(12, 7), pady=(0, 8))
@@ -779,6 +786,8 @@ class JarvisApp:
         self.root.bind("<Control-k>", lambda _event: self.open_command_palette())
         self.root.bind("<Control-K>", lambda _event: self.open_command_palette())
         self.root.bind("<Control-n>", lambda _event: self.clear_chat())
+        self.root.bind("<Control-h>", lambda _event: self.open_conversation_history())
+        self.root.bind("<Control-Shift-f>", lambda _event: self.toggle_focus_mode())
         self.root.bind("<Escape>", lambda _event: self.toggle_focus_mode() if self.focus_mode else None)
 
     @staticmethod
@@ -797,17 +806,29 @@ class JarvisApp:
             return
         try:
             width = self.root.winfo_width()
+            compact_toolbar = self.focus_mode or width < 1320
+            if compact_toolbar:
+                for button in self.compact_chat_buttons:
+                    button.pack_forget()
+                if not self.chat_tools_more_button.winfo_manager():
+                    self.chat_tools_more_button.pack(side="left", padx=(0, 3))
+                self.header_workspace_button.pack_forget()
+            else:
+                self.chat_tools_more_button.pack_forget()
+                for button in self.compact_chat_buttons:
+                    if not button.winfo_manager():
+                        button.pack(side="left", padx=(0, 3))
+                if not self.header_workspace_button.winfo_manager():
+                    self.header_workspace_button.pack(side="left")
             collapse = self.focus_mode or width < 1180
             if collapse != self._quick_rail_collapsed:
                 self._quick_rail_collapsed = collapse
                 if collapse:
                     self.quick_rail.grid_remove()
                     self.body.grid_columnconfigure(2, minsize=0, weight=0)
-                    self.chat_card.grid_configure(padx=(24, 24))
                 else:
                     self.quick_rail.grid()
                     self.body.grid_columnconfigure(2, minsize=220, weight=0)
-                    self.chat_card.grid_configure(padx=(24, 24))
             if self.focus_mode:
                 self.hero_panel.grid_remove()
             else:
