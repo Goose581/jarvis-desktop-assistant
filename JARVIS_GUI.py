@@ -1811,6 +1811,34 @@ class JarvisApp:
         try:
             try:
                 vault = memory_store.MemoryVault(assistant.user_data_dir() / "memory_vault.json")
+                remember_text = memory_store.parse_remember_command(user_text)
+                if remember_text is not None:
+                    try:
+                        saved = vault.add(remember_text)
+                        direct_reply = f"Saved to your local Memory Vault: {saved['content']}"
+                    except (OSError, ValueError) as memory_error:
+                        direct_reply = f"I couldn't save that memory: {memory_error}"
+                    working_history.extend((
+                        {"role": "user", "content": user_text},
+                        {"role": "assistant", "content": direct_reply},
+                    ))
+                    assistant.speak(direct_reply)
+                    return
+                if memory_store.is_recall_request(user_text):
+                    memories = vault.list()[:10]
+                    if memories:
+                        summary = "\n".join(
+                            f"• [{item['category']}] {item['content']}" for item in memories
+                        )
+                        direct_reply = "Here are the things you've explicitly saved for me to remember:\n" + summary
+                    else:
+                        direct_reply = "Your Memory Vault is empty. Save something with 'Remember that …' or open Knowledge Base → Memory Vault."
+                    working_history.extend((
+                        {"role": "user", "content": user_text},
+                        {"role": "assistant", "content": direct_reply},
+                    ))
+                    assistant.speak(direct_reply)
+                    return
                 memory_context = vault.context_for(user_text)
             except Exception as memory_error:
                 assistant.log_error("Could not load the local Memory Vault context.", memory_error)
