@@ -426,7 +426,7 @@ class GuiVisualDesignTests(unittest.TestCase):
     def test_all_new_command_interface_colours_participate_in_theme_switching(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         start = source.index("    def _build_layout")
-        end = source.index("    @staticmethod\\n    def _topnav_button", start)
+        end = source.index("    @staticmethod\n    def _topnav_button", start)
         interface_source = source[start:end]
         colours = {value.lower() for value in re.findall(r"#[0-9A-Fa-f]{6}", interface_source)}
         mapped = {value.lower() for value in jarvis_gui._BASE_COLOR_TO_ROLE}
