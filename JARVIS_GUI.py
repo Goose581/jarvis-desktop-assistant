@@ -524,163 +524,138 @@ class JarvisApp:
         )
 
     def _build_layout(self) -> None:
-        """Build the redesigned J.A.R.V.I.S. glass-tech command environment."""
+        """Build a full-width, top-navigation J.A.R.V.I.S. command workspace."""
         self.root.grid_rowconfigure(0, weight=1)
         self.root.grid_columnconfigure(0, weight=1)
         self.root.configure(bg="#050F1D")
 
-        # Atmospheric backdrop: restrained cyan orbital lines over deep navy.
+        # Quiet atmospheric backdrop; no permanent side rails or hero card.
         self.ambient_canvas = tk.Canvas(self.root, bg="#050F1D", bd=0,
                                         highlightthickness=0)
         self.ambient_canvas.place(relx=0, rely=0, relwidth=1, relheight=1)
-        self.ambient_canvas.create_oval(650, -360, 1540, 530, outline="#0B2639", width=2)
-        self.ambient_canvas.create_oval(760, -270, 1450, 420, outline="#0A1F32", width=1)
-        self.ambient_canvas.create_oval(-420, 420, 380, 1220, outline="#0A2235", width=2)
-        self.ambient_canvas.create_line(0, 105, 2200, 105, fill="#102B40", width=1)
+        self.ambient_canvas.create_oval(750, -510, 1720, 450, outline="#0B2639", width=2)
+        self.ambient_canvas.create_oval(890, -390, 1590, 310, outline="#0A1F32", width=1)
+        self.ambient_canvas.create_line(0, 88, 2200, 88, fill="#102B40", width=1)
 
-        # Overall shell: slim navigation, central work area, quiet system rail.
         shell = tk.Frame(self.root, bg="#050F1D")
-        shell.grid(row=0, column=0, sticky="nsew", padx=12, pady=12)
-        shell.grid_rowconfigure(0, weight=1)
-        shell.grid_columnconfigure(1, weight=1)
-        shell.grid_columnconfigure(2, minsize=220, weight=0)
+        shell.grid(row=0, column=0, sticky="nsew", padx=15, pady=(10, 12))
+        shell.grid_rowconfigure(2, weight=1)
+        shell.grid_columnconfigure(0, weight=1)
         self.body = shell
 
-        sidebar = tk.Frame(shell, bg="#08192A", width=190,
-                           highlightthickness=1, highlightbackground="#16354B")
-        sidebar.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
-        sidebar.grid_propagate(False)
-
-        brand = tk.Frame(sidebar, bg="#08192A")
-        brand.pack(fill="x", padx=17, pady=(20, 28))
+        # Top navigation: identity and destinations sit on one continuous rail.
+        header = tk.Frame(shell, bg="#071525")
+        header.grid(row=0, column=0, sticky="ew")
+        header.grid_columnconfigure(1, weight=1)
+        brand = tk.Frame(header, bg="#071525")
+        brand.grid(row=0, column=0, sticky="w", padx=(17, 22), pady=12)
         brand_icon_path = assistant.resource_path(Path("assets") / "jarvis.png")
         self.brand_logo_image = None
         if Image is not None and ImageTk is not None:
             try:
                 with Image.open(brand_icon_path) as source_logo:
-                    logo = source_logo.convert("RGBA").resize((43, 43), Image.Resampling.LANCZOS)
+                    logo = source_logo.convert("RGBA").resize((40, 40), Image.Resampling.LANCZOS)
                 self.brand_logo_image = ImageTk.PhotoImage(logo)
-                tk.Label(brand, image=self.brand_logo_image, bg="#08192A", bd=0).pack(side="left", padx=(0, 10))
+                tk.Label(brand, image=self.brand_logo_image, bg="#071525", bd=0).pack(side="left", padx=(0, 10))
             except (OSError, ValueError, tk.TclError):
                 pass
         if self.brand_logo_image is None:
-            mark = tk.Canvas(brand, width=43, height=43, bg="#08192A", highlightthickness=0)
+            mark = tk.Canvas(brand, width=40, height=40, bg="#071525", highlightthickness=0)
             mark.pack(side="left", padx=(0, 10))
-            mark.create_oval(3, 3, 40, 40, outline=ACCENT, width=2)
-            mark.create_arc(9, 9, 34, 34, start=35, extent=285, style="arc", outline=BLUE, width=2)
-            mark.create_text(22, 22, text="J", fill=TEXT, font=("Segoe UI", 15, "bold"))
-        brand_words = tk.Frame(brand, bg="#08192A")
-        brand_words.pack(side="left", fill="y")
-        tk.Label(brand_words, text="J.A.R.V.I.S.", bg="#08192A", fg=TEXT,
-                 font=("Segoe UI", 15, "bold")).pack(anchor="w", pady=(2, 0))
-        tk.Label(brand_words, text="DESKTOP INTELLIGENCE", bg="#08192A", fg=ACCENT,
+            mark.create_oval(2, 2, 38, 38, outline=ACCENT, width=2)
+            mark.create_arc(8, 8, 32, 32, start=35, extent=285, style="arc", outline=BLUE, width=2)
+            mark.create_text(20, 20, text="J", fill=TEXT, font=("Segoe UI", 13, "bold"))
+        brand_words = tk.Frame(brand, bg="#071525")
+        brand_words.pack(side="left")
+        tk.Label(brand_words, text="J.A.R.V.I.S.", bg="#071525", fg=TEXT,
+                 font=("Segoe UI", 14, "bold")).pack(anchor="w")
+        tk.Label(brand_words, text="DESKTOP INTELLIGENCE", bg="#071525", fg=ACCENT,
                  font=("Segoe UI", 6, "bold")).pack(anchor="w")
 
-        self._section_label(sidebar, "NAVIGATION", top=0)
-        self._sidebar_button(sidebar, "◈   Command centre", lambda: self.input.focus_set(), primary=True)
-        self._sidebar_button(sidebar, "✧   Explore workspace", self.open_workspace)
-        self._sidebar_button(sidebar, "＋   New conversation", self.clear_chat)
-        self._sidebar_button(sidebar, "◷   Conversation history", self.open_conversation_history)
-        self._sidebar_button(sidebar, "▤   Quick notes", self.open_notes_manager)
-        self._sidebar_button(sidebar, "◴   Reminders", self.open_reminders_manager)
-        self._sidebar_button(sidebar, "⌘   Command palette", self.open_command_palette)
-        self._sidebar_button(sidebar, "⇧   Export conversation", self.export_chat)
+        navigation = tk.Frame(header, bg="#071525")
+        navigation.grid(row=0, column=1, sticky="w", padx=(0, 10))
+        self._topnav_button(navigation, "Command Centre", lambda: self.input.focus_set(), active=True)
+        self._topnav_button(navigation, "Workspace", self.open_workspace)
+        self._topnav_button(navigation, "Notes", self.open_notes_manager)
+        self._topnav_button(navigation, "Reminders", self.open_reminders_manager)
+        self._topnav_button(navigation, "History", self.open_conversation_history)
+        self._topnav_button(navigation, "Models", self.open_model_manager)
+        self._topnav_button(navigation, "Settings", self.open_settings)
 
-        sidebar_footer = tk.Frame(sidebar, bg="#08192A")
-        sidebar_footer.pack(side="bottom", fill="x", padx=14, pady=15)
-        tk.Frame(sidebar_footer, bg="#18374B", height=1).pack(fill="x", pady=(0, 12))
-        tk.Label(sidebar_footer, text="LOCAL AI CORE", bg="#08192A", fg=ACCENT,
-                 font=("Segoe UI", 7, "bold")).pack(anchor="w")
-        tk.Label(sidebar_footer, text=assistant.get_model_name(), bg="#08192A", fg=TEXT,
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(5, 1))
-        self.model_label = tk.Label(sidebar_footer,
-            text=f"{assistant.get_num_ctx():,} token context  ·  On-device",
-            bg="#08192A", fg=MUTED, font=("Segoe UI", 7), wraplength=155, justify="left")
-        self.model_label.pack(anchor="w", pady=(0, 8))
-        self._sidebar_button(sidebar_footer, "▦   AI model manager", self.open_model_manager, compact=True)
-        self._sidebar_button(sidebar_footer, "⚙   Assistant settings", self.open_settings, compact=True)
-
-        # Main column uses open typography and one continuous workspace surface.
-        main = tk.Frame(shell, bg="#071525")
-        main.grid(row=0, column=1, sticky="nsew", padx=(0, 10))
-        main.grid_rowconfigure(2, weight=1)
-        main.grid_columnconfigure(0, weight=1)
-
-        header = tk.Frame(main, bg="#071525")
-        header.grid(row=0, column=0, sticky="ew", padx=24, pady=(18, 14))
-        header.grid_columnconfigure(0, weight=1)
-        title_area = tk.Frame(header, bg="#071525")
-        title_area.grid(row=0, column=0, sticky="w")
-        tk.Label(title_area, text="PERSONAL INTELLIGENCE  /  COMMAND",
-                 bg="#071525", fg=ACCENT, font=("Segoe UI", 8, "bold")).pack(anchor="w")
-        tk.Label(title_area, text="Command Centre", bg="#071525", fg=TEXT,
-                 font=("Segoe UI", 24, "bold")).pack(anchor="w", pady=(3, 0))
-        tk.Label(title_area, text="A private workspace for thinking, creating and getting things done.",
-                 bg="#071525", fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(2, 0))
-
-        actions = tk.Frame(header, bg="#071525")
-        actions.grid(row=0, column=1, sticky="e", padx=(12, 0))
-        self.connection_label = tk.Label(actions, text="◌  CHECKING OLLAMA",
-            bg="#071525", fg=MUTED, font=("Segoe UI", 8, "bold"), padx=8, pady=7)
+        controls = tk.Frame(header, bg="#071525")
+        controls.grid(row=0, column=2, sticky="e", padx=(0, 16))
+        self.connection_label = tk.Label(controls, text="◌  CHECKING OLLAMA",
+            bg="#071525", fg=MUTED, font=("Segoe UI", 7, "bold"), padx=7, pady=7)
         self.connection_label.pack(side="left", padx=(0, 7))
-        self.voice_toggle = tk.Checkbutton(actions, text="Voice", variable=self.voice_var,
+        self.voice_toggle = tk.Checkbutton(controls, text="Voice", variable=self.voice_var,
             command=self.toggle_voice, bg="#071525", fg=TEXT, activebackground="#071525",
             activeforeground=ACCENT, selectcolor="#10283D", font=("Segoe UI", 8, "bold"),
             bd=0, highlightthickness=0, cursor="hand2")
-        self.voice_toggle.pack(side="left", padx=(0, 7))
-        self.focus_button = tk.Button(actions, text="Focus mode", command=self.toggle_focus_mode,
+        self.voice_toggle.pack(side="left", padx=(0, 6))
+        self.focus_button = tk.Button(controls, text="Focus", command=self.toggle_focus_mode,
             bg="#10283D", fg=TEXT, activebackground="#173B54", activeforeground=ACCENT,
-            relief="flat", bd=0, font=("Segoe UI", 8, "bold"), padx=12, pady=8, cursor="hand2")
-        self.focus_button.pack(side="left", padx=(0, 7))
-        self.header_workspace_button = self._pill_button(actions, "✧  Workspace",
-            self.open_workspace, fill=ACCENT, ink="#04202A")
+            relief="flat", bd=0, font=("Segoe UI", 8, "bold"), padx=11, pady=7, cursor="hand2")
+        self.focus_button.pack(side="left")
 
-        # A single illuminated status band replaces the old boxed hero banner.
-        hero = tk.Frame(main, bg="#0B2034", highlightthickness=1,
-                        highlightbackground="#1A5267")
-        self.hero_panel = hero
-        hero.grid(row=1, column=0, sticky="ew", padx=24, pady=(0, 12))
-        hero.grid_columnconfigure(0, weight=1)
-        hero_inner = tk.Frame(hero, bg="#0B2034")
-        hero_inner.pack(fill="x", padx=18, pady=13)
-        self.hero_logo_image = None
-        if Image is not None and ImageTk is not None:
-            try:
-                with Image.open(brand_icon_path) as source_logo:
-                    icon = source_logo.convert("RGBA").resize((54, 54), Image.Resampling.LANCZOS)
-                self.hero_logo_image = ImageTk.PhotoImage(icon)
-                tk.Label(hero_inner, image=self.hero_logo_image, bg="#0B2034", bd=0).pack(side="left", padx=(0, 15))
-            except (OSError, ValueError, tk.TclError):
-                pass
-        hero_copy = tk.Frame(hero_inner, bg="#0B2034")
-        hero_copy.pack(side="left", fill="y", expand=True)
-        tk.Label(hero_copy, text="YOUR PERSONAL AI", bg="#0B2034", fg=ACCENT,
-                 font=("Segoe UI", 7, "bold")).pack(anchor="w")
-        tk.Label(hero_copy, text="Think clearly. Move faster.", bg="#0B2034", fg=TEXT,
-                 font=("Segoe UI", 15, "bold")).pack(anchor="w", pady=(2, 1))
-        tk.Label(hero_copy, text="Powered locally by Ollama  ·  Private by design",
-                 bg="#0B2034", fg="#9AB7CB", font=("Segoe UI", 8)).pack(anchor="w")
-        tk.Button(hero_inner, text="Explore tools  →", command=self.open_workspace,
-            bg=ACCENT, fg="#04202A", activebackground="#75F1E6",
-            relief="flat", bd=0, font=("Segoe UI", 8, "bold"), padx=15, pady=9,
-            cursor="hand2").pack(side="right", padx=(10, 0))
+        # A slim command deck replaces the oversized hero and fixed quick-launch rail.
+        deck = tk.Frame(shell, bg="#08192A", highlightthickness=1, highlightbackground="#17364B")
+        deck.grid(row=1, column=0, sticky="ew", pady=(10, 10))
+        self.hero_panel = deck  # retained as the focus-mode collapsible surface
+        deck.grid_columnconfigure(0, weight=1)
+        quick = tk.Frame(deck, bg="#08192A")
+        quick.grid(row=0, column=0, sticky="w", padx=10, pady=7)
+        self._quick_chip(quick, "∑  Calculator", lambda: self.use_quick_action("calculate 12 + 2"))
+        self._quick_chip(quick, "⌕  Web search", lambda: self.use_quick_action("search the web for "))
+        self._quick_chip(quick, "▤  Notes", self.open_notes_manager)
+        self._quick_chip(quick, "◴  1-minute timer", lambda: self.use_quick_action("set a 1 minute timer"))
+        self._quick_chip(quick, "◷  Time", lambda: self.use_quick_action("what time is it"))
+        self._quick_chip(quick, "♫  Spotify", self.open_spotify_controls)
+        deck_status = tk.Frame(deck, bg="#08192A")
+        deck_status.grid(row=0, column=1, sticky="e", padx=(6, 12))
+        tk.Label(deck_status, text="LOCAL CORE", bg="#08192A", fg=ACCENT,
+                 font=("Segoe UI", 7, "bold")).pack(anchor="e")
+        self.model_label = tk.Label(deck_status,
+            text=f"{assistant.get_model_name()}  ·  {assistant.get_num_ctx():,} CTX",
+            bg="#08192A", fg=TEXT, font=("Segoe UI", 8, "bold"))
+        self.model_label.pack(anchor="e", pady=(2, 0))
 
-        # Chat is a broad, quiet canvas; message rows float without individual cards.
-        self.chat_card = tk.Frame(main, bg="#08192A", highlightthickness=1,
+        # One wide conversation surface becomes the visual centre of the app.
+        self.chat_card = tk.Frame(shell, bg="#08192A", highlightthickness=1,
                                   highlightbackground="#17364B")
-        self.chat_card.grid(row=2, column=0, sticky="nsew", padx=24, pady=(0, 0))
+        self.chat_card.grid(row=2, column=0, sticky="nsew")
         self.chat_card.grid_rowconfigure(1, weight=1)
         self.chat_card.grid_columnconfigure(0, weight=1)
 
         chat_header = tk.Frame(self.chat_card, bg="#08192A")
-        chat_header.grid(row=0, column=0, sticky="ew", padx=20, pady=(13, 10))
+        chat_header.grid(row=0, column=0, sticky="ew", padx=20, pady=(12, 9))
         chat_header.grid_columnconfigure(0, weight=1)
-        tk.Label(chat_header, text="CONVERSATION", bg="#08192A", fg=TEXT,
-                 font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w")
-        self.message_count_label = tk.Label(chat_header, text="0 messages", bg="#08192A",
+        title_stack = tk.Frame(chat_header, bg="#08192A")
+        title_stack.grid(row=0, column=0, sticky="w")
+        tk.Label(title_stack, text="CONVERSATION", bg="#08192A", fg=TEXT,
+                 font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        self.message_count_label = tk.Label(title_stack, text="0 messages", bg="#08192A",
                  fg=MUTED, font=("Segoe UI", 7))
-        self.message_count_label.grid(row=0, column=1, sticky="e", padx=(0, 13))
+        self.message_count_label.pack(anchor="w", pady=(1, 0))
 
+        stats = tk.Frame(chat_header, bg="#08192A")
+        stats.grid(row=0, column=1, sticky="e", padx=(10, 12))
+        self.snapshot_cpu_value = self._stat_pair(stats, "CPU", "Checking…")
+        self.snapshot_memory_value = self._stat_pair(stats, "RAM", "Checking…")
+        self.snapshot_disk_value = self._stat_pair(stats, "DRIVE", "Checking…")
+        self.snapshot_timers_value = self._stat_pair(stats, "TIMERS", "0")
+        self.snapshot_ollama_value = self._stat_pair(stats, "OLLAMA", "Checking…", ACCENT)
+        self.snapshot_updated_value = self._stat_pair(stats, "UPDATED", "—")
+        self.snapshot_model_value = tk.Label(stats, text=assistant.get_model_name(),
+            bg="#08192A", fg=ACCENT, font=("Segoe UI", 7, "bold"))
+        self.snapshot_context_value = tk.Label(stats, text=f"{assistant.get_num_ctx():,} tokens",
+            bg="#08192A", fg=MUTED, font=("Segoe UI", 7))
+        self.snapshot_voice_value = tk.Label(stats,
+            text="Voice on" if self.voice_var.get() else "Voice off",
+            bg="#08192A", fg=SUCCESS if self.voice_var.get() else MUTED,
+            font=("Segoe UI", 7, "bold"))
+        self.snapshot_model_value.pack(side="left", padx=(7, 4))
+        self.snapshot_context_value.pack(side="left", padx=(0, 4))
+        self.snapshot_voice_value.pack(side="left", padx=(0, 4))
         toolbar = tk.Frame(chat_header, bg="#08192A")
         toolbar.grid(row=0, column=2, sticky="e")
         self.chat_tools_menu = tk.Menu(self.root, tearoff=False, bg="#10283D", fg=TEXT,
@@ -692,7 +667,7 @@ class JarvisApp:
         self.chat_tools_menu.add_command(label="Conversation history", command=self.open_conversation_history)
         self.compact_chat_buttons = []
         self.compact_chat_buttons.append(self._toolbar_button(toolbar, "Export", self.export_chat))
-        self.compact_chat_buttons.append(self._toolbar_button(toolbar, "New chat", self.clear_chat, accent=True))
+        self.compact_chat_buttons.append(self._toolbar_button(toolbar, "New", self.clear_chat, accent=True))
         self.compact_chat_buttons.append(self._toolbar_button(toolbar, "Diagnostics", self.open_diagnostics))
         self.compact_chat_buttons.append(self._toolbar_button(toolbar, "Retry", self.retry_last_request))
         self.compact_chat_buttons.append(self._toolbar_button(toolbar, "History", self.open_conversation_history))
@@ -706,7 +681,7 @@ class JarvisApp:
         self.chat_tools_more_button.pack_forget()
 
         transcript_shell = tk.Frame(self.chat_card, bg="#08192A")
-        transcript_shell.grid(row=1, column=0, sticky="nsew", padx=(12, 7), pady=(0, 8))
+        transcript_shell.grid(row=1, column=0, sticky="nsew", padx=(12, 8), pady=(0, 8))
         transcript_shell.grid_rowconfigure(0, weight=1)
         transcript_shell.grid_columnconfigure(0, weight=1)
         self.chat_canvas = tk.Canvas(transcript_shell, bg="#08192A", bd=0,
@@ -723,8 +698,8 @@ class JarvisApp:
         self.chat_canvas.bind("<Configure>", self._resize_message_frame)
         self.chat_canvas.bind_all("<MouseWheel>", self._on_mousewheel)
 
-        composer_shell = tk.Frame(main, bg="#071525")
-        composer_shell.grid(row=3, column=0, sticky="ew", padx=24, pady=(12, 5))
+        composer_shell = tk.Frame(shell, bg="#050F1D")
+        composer_shell.grid(row=3, column=0, sticky="ew", pady=(10, 0))
         composer_shell.grid_columnconfigure(0, weight=1)
         composer = tk.Frame(composer_shell, bg="#0C2439", highlightthickness=1,
                             highlightbackground="#1B5267")
@@ -732,58 +707,27 @@ class JarvisApp:
         composer.grid_columnconfigure(0, weight=1)
         self.input = tk.Text(composer, height=2, wrap="word", undo=True,
             bg="#0C2439", fg=TEXT, insertbackground=ACCENT, selectbackground="#15516A",
-            relief="flat", bd=0, font=("Segoe UI", 10), padx=15, pady=13,
-            highlightthickness=0)
+            relief="flat", bd=0, font=("Segoe UI", 10), padx=16, pady=13, highlightthickness=0)
         self.input.grid(row=0, column=0, sticky="ew", padx=(3, 0), pady=2)
         self.input.bind("<Return>", self._on_enter)
         self.input.bind("<KeyRelease>", self._resize_input)
         self.input.bind("<FocusIn>", self._remove_placeholder)
         self.send_button = tk.Button(composer, text="Send  ➤", command=self.send_message,
             bg=ACCENT, fg="#04202A", activebackground="#75F1E6", activeforeground="#04202A",
-            relief="flat", bd=0, font=("Segoe UI", 9, "bold"), padx=19, pady=11, cursor="hand2")
+            relief="flat", bd=0, font=("Segoe UI", 9, "bold"), padx=20, pady=11, cursor="hand2")
         self.send_button.grid(row=0, column=1, padx=8, pady=7, sticky="e")
         self.status_label = tk.Label(composer_shell,
             text="ENTER TO SEND   ·   SHIFT + ENTER FOR A NEW LINE",
-            bg="#071525", fg=MUTED, font=("Segoe UI", 7, "bold"))
+            bg="#050F1D", fg=MUTED, font=("Segoe UI", 7, "bold"))
         self.status_label.grid(row=1, column=0, sticky="w", pady=(7, 0))
-        self.input.focus_set()
 
-        # Right rail is an open instrument panel, not a grid of tiles.
-        self.quick_rail = tk.Frame(shell, bg="#08192A", width=220,
-                                  highlightthickness=1, highlightbackground="#17364B")
-        self.quick_rail.grid(row=0, column=2, sticky="nsew")
-        self.quick_rail.grid_propagate(False)
-        tk.Label(self.quick_rail, text="QUICK ACCESS", bg="#08192A", fg=MUTED,
-                 font=("Segoe UI", 7, "bold")).pack(anchor="w", padx=16, pady=(18, 8))
-        self._quick_action_button(self.quick_rail, "∑", "Calculator", lambda: self.use_quick_action("calculate 12 + 2"))
-        self._quick_action_button(self.quick_rail, "⌕", "Web search", lambda: self.use_quick_action("search the web for "))
-        self._quick_action_button(self.quick_rail, "▤", "My notes", self.open_notes_manager)
-        self._quick_action_button(self.quick_rail, "◴", "One-minute timer", lambda: self.use_quick_action("set a 1 minute timer"))
-        self._quick_action_button(self.quick_rail, "◷", "Check the time", lambda: self.use_quick_action("what time is it"))
-        self._quick_action_button(self.quick_rail, "♫", "Spotify controls", self.open_spotify_controls)
-
-        tk.Frame(self.quick_rail, bg="#18374B", height=1).pack(fill="x", padx=15, pady=(15, 13))
-        tk.Label(self.quick_rail, text="SYSTEM PULSE", bg="#08192A", fg=ACCENT,
-                 font=("Segoe UI", 7, "bold")).pack(anchor="w", padx=16, pady=(0, 9))
-        self.snapshot_cpu_value = self._snapshot_line(self.quick_rail, "CPU LOAD", "Checking…", TEXT)
-        self.snapshot_memory_value = self._snapshot_line(self.quick_rail, "MEMORY", "Checking…", TEXT)
-        self.snapshot_disk_value = self._snapshot_line(self.quick_rail, "SYSTEM DRIVE", "Checking…", TEXT)
-        self.snapshot_timers_value = self._snapshot_line(self.quick_rail, "ACTIVE TIMERS", "0 scheduled", TEXT)
-        self.snapshot_model_value = self._snapshot_line(self.quick_rail, "MODEL", assistant.get_model_name(), ACCENT)
-        self.snapshot_context_value = self._snapshot_line(self.quick_rail, "CONTEXT", f"{assistant.get_num_ctx():,} tokens", TEXT)
-        self.snapshot_ollama_value = self._snapshot_line(self.quick_rail, "OLLAMA", "Checking…", MUTED)
-        self.snapshot_updated_value = self._snapshot_line(self.quick_rail, "UPDATED", "—", MUTED)
-        self.snapshot_voice_value = self._snapshot_line(self.quick_rail, "VOICE", "Enabled" if self.voice_var.get() else "Disabled", SUCCESS if self.voice_var.get() else MUTED)
-        self.telemetry_refresh_button = tk.Button(self.quick_rail, text="↻  Refresh readings",
+        self.telemetry_refresh_button = tk.Button(stats, text="↻",
             command=lambda: self._refresh_system_telemetry(schedule_next=False),
             bg="#10283D", fg=TEXT, activebackground="#16435B", activeforeground=ACCENT,
-            relief="flat", bd=0, font=("Segoe UI", 8, "bold"), padx=10, pady=7, cursor="hand2")
-        self.telemetry_refresh_button.pack(fill="x", padx=14, pady=(12, 7))
-        tk.Label(self.quick_rail, text="Live Windows readings  ·  Ctrl + K for commands",
-            bg="#08192A", fg="#7897AD", font=("Segoe UI", 7), wraplength=180,
-            justify="left").pack(anchor="w", padx=15, pady=(4, 0))
-
+            relief="flat", bd=0, font=("Segoe UI", 7, "bold"), padx=6, pady=3, cursor="hand2")
+        self.telemetry_refresh_button.pack(side="left", padx=(4, 0))
         self._quick_rail_collapsed = False
+        self.input.focus_set()
         self.root.bind("<Configure>", self._adapt_layout, add="+")
         self.root.bind("<Control-k>", lambda _event: self.open_command_palette())
         self.root.bind("<Control-K>", lambda _event: self.open_command_palette())
@@ -793,44 +737,54 @@ class JarvisApp:
         self.root.bind("<Escape>", lambda _event: self.toggle_focus_mode() if self.focus_mode else None)
 
     @staticmethod
-    def _toolbar_button(parent: tk.Widget, text: str, command, accent: bool = False) -> tk.Button:
+    def _topnav_button(parent: tk.Widget, text: str, command, active: bool = False) -> tk.Button:
         button = tk.Button(parent, text=text, command=command,
-            bg="#08192A", fg=ACCENT if accent else MUTED,
-            activebackground="#102B40", activeforeground=TEXT,
-            relief="flat", bd=0, font=("Segoe UI", 7, "bold" if accent else "normal"),
-            padx=7, pady=4, cursor="hand2", highlightthickness=0)
-        button.pack(side="left", padx=(0, 3))
+            bg="#10283D" if active else "#071525", fg=ACCENT if active else MUTED,
+            activebackground="#173B54", activeforeground=TEXT,
+            relief="flat", bd=0, font=("Segoe UI", 8, "bold" if active else "normal"),
+            padx=9, pady=9, cursor="hand2", highlightthickness=0)
+        button.pack(side="left", padx=(0, 2))
         return button
 
+    @staticmethod
+    def _quick_chip(parent: tk.Widget, text: str, command) -> tk.Button:
+        button = tk.Button(parent, text=text, command=command,
+            bg="#0D263A", fg="#B8D6E8", activebackground="#16435B",
+            activeforeground=ACCENT, relief="flat", bd=0,
+            font=("Segoe UI", 8), padx=10, pady=7, cursor="hand2",
+            highlightthickness=0)
+        button.pack(side="left", padx=(0, 5))
+        return button
+
+    @staticmethod
+    def _stat_pair(parent: tk.Widget, label: str, value: str,
+                   value_colour: str = TEXT) -> tk.Label:
+        block = tk.Frame(parent, bg="#08192A")
+        block.pack(side="left", padx=(0, 8))
+        tk.Label(block, text=label, bg="#08192A", fg=MUTED,
+                 font=("Segoe UI", 6, "bold")).pack(anchor="w")
+        result = tk.Label(block, text=value, bg="#08192A", fg=value_colour,
+                          font=("Segoe UI", 7, "bold"))
+        result.pack(anchor="w", pady=(1, 0))
+        return result
+
     def _adapt_layout(self, event: tk.Event | None = None) -> None:
-        """Reflow the system rail for narrow windows and focus mode."""
+        """Reflow top navigation and the conversation toolbar at compact widths."""
         if event is not None and event.widget is not self.root:
             return
         try:
             width = self.root.winfo_width()
-            compact_toolbar = self.focus_mode or width < 1320
+            compact_toolbar = self.focus_mode or width < 1180
             if compact_toolbar:
                 for button in self.compact_chat_buttons:
                     button.pack_forget()
                 if not self.chat_tools_more_button.winfo_manager():
                     self.chat_tools_more_button.pack(side="left", padx=(0, 3))
-                self.header_workspace_button.pack_forget()
             else:
                 self.chat_tools_more_button.pack_forget()
                 for button in self.compact_chat_buttons:
                     if not button.winfo_manager():
                         button.pack(side="left", padx=(0, 3))
-                if not self.header_workspace_button.winfo_manager():
-                    self.header_workspace_button.pack(side="left")
-            collapse = self.focus_mode or width < 1180
-            if collapse != self._quick_rail_collapsed:
-                self._quick_rail_collapsed = collapse
-                if collapse:
-                    self.quick_rail.grid_remove()
-                    self.body.grid_columnconfigure(2, minsize=0, weight=0)
-                else:
-                    self.quick_rail.grid()
-                    self.body.grid_columnconfigure(2, minsize=220, weight=0)
             if self.focus_mode:
                 self.hero_panel.grid_remove()
             else:
