@@ -71,5 +71,54 @@ class WebViewValidationTests(unittest.TestCase):
         self.assertNotIn("unpkg.com", html)
 
 
+    def test_workspace_catalogue_exposes_all_legacy_tools(self):
+        bridge = self._bridge_stub()
+        rows = jarvis_webview.JarvisWebViewBridge.get_workspace_catalogue(bridge)
+        self.assertEqual(len(rows), len(jarvis_webview.workspace.FEATURE_CATALOG))
+        filtered = jarvis_webview.JarvisWebViewBridge.get_workspace_catalogue(bridge, "timezone")
+        self.assertTrue(filtered)
+
+    def test_reminders_accept_phrases_without_prefix(self):
+        bridge = self._bridge_stub()
+        manager = Mock()
+        manager.add.return_value = {"id": "rem-1", "title": "Check the build"}
+        with patch.object(jarvis_webview.workspace, "ReminderManager", return_value=manager):
+            result = jarvis_webview.JarvisWebViewBridge.create_reminder(bridge, "Check the build in 30 minutes")
+        self.assertTrue(result["ok"])
+        self.assertEqual(manager.add.call_args.args[0], "Check the build")
+
+    def test_cursor_companion_can_hide_and_show_again(self):
+        bridge = self._bridge_stub()
+        bridge.cursor_window = Mock()
+        bridge.cursor_on_top = True
+        bridge._cursor_visible = True
+        hidden = jarvis_webview.JarvisWebViewBridge.toggle_cursor_companion(bridge)
+        self.assertFalse(hidden["visible"])
+        shown = jarvis_webview.JarvisWebViewBridge.toggle_cursor_companion(bridge)
+        self.assertTrue(shown["visible"])
+        bridge.cursor_window.hide.assert_called_once()
+        bridge.cursor_window.show.assert_called_once()
+
+    def test_visual_region_requires_a_current_capture(self):
+        bridge = self._bridge_stub()
+        bridge._visual_capture_bytes = None
+        bridge._visual_capture_size = None
+        result = jarvis_webview.JarvisWebViewBridge.process_visual_region(bridge, 0, 0, 100, 100, "Explain")
+        self.assertFalse(result["ok"])
+        self.assertIn("Capture the screen again", result["error"])
+
+    def test_pinned_state_is_passed_to_memory_vault_creation(self):
+        bridge = self._bridge_stub()
+        vault = Mock()
+        vault.add.return_value = {"id": "memory-1", "content": "A saved fact", "pinned": True}
+        with (
+            patch.object(jarvis_webview.assistant, "user_data_dir", return_value=Path(".")),
+            patch.object(jarvis_webview.memory_store, "MemoryVault", return_value=vault),
+        ):
+            result = jarvis_webview.JarvisWebViewBridge.add_memory(bridge, "A saved fact", "General", True)
+        self.assertTrue(result["ok"])
+        self.assertEqual(vault.add.call_args.args, ("A saved fact", "General", True))
+
+
 if __name__ == "__main__":
     unittest.main()
