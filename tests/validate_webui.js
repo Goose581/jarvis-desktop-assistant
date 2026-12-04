@@ -30,7 +30,7 @@ const duplicateFunctions = [...new Set(functionNames.filter((name, index) => fun
 assert.deepEqual(duplicateFunctions, [], "Top-level UI helper functions must not be defined more than once.");
 
 const startupStart = scripts[0][1].indexOf('window.addEventListener("pywebviewready"');
-const startupEnd = scripts[0][1].indexOf("\\n  });", startupStart);
+const startupEnd = scripts[0][1].indexOf(String.fromCharCode(10) + "  });", startupStart);
 assert.ok(startupStart >= 0 && startupEnd > startupStart, "The WebView2 startup handler must exist.");
 const startupHandler = scripts[0][1].slice(startupStart, startupEnd);
 assert.equal(startupHandler.includes("refreshVoices("), false, "Windows speech voice discovery must not run during initial startup.");
