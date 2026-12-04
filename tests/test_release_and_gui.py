@@ -281,7 +281,7 @@ class GuiVisualDesignTests(unittest.TestCase):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         for marker in (
             "Command Centre", "J.A.R.V.I.S.", "LOCAL CORE",
-            "CONVERSATION", "LOCAL CORE", "Explore tools",
+            "CONVERSATION", "LOCAL CORE", "Workspace",
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, source)
@@ -298,7 +298,7 @@ class GuiVisualDesignTests(unittest.TestCase):
         self.assertIn('self.snapshot_model_value = tk.Label(stats, text=assistant.get_model_name()', source)
         self.assertIn('self.snapshot_context_value = tk.Label(stats, text=f"{assistant.get_num_ctx():,} tokens"', source)
         self.assertIn('self.snapshot_ollama_value = self._stat_pair(stats, "OLLAMA"', source)
-        self.assertIn('self.snapshot_voice_value = self._snapshot_line(', source)
+        self.assertIn('self.snapshot_voice_value = tk.Label(stats,', source)
         self.assertIn('"Connected · model ready" if ok', source)
         self.assertIn('self.snapshot_model_value.configure(text=chosen)', source)
 
@@ -537,7 +537,7 @@ class AllInOneInstallerTests(unittest.TestCase):
 
     def test_ai_model_manager_is_exposed_from_sidebar_and_settings(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn('"▦   AI model manager", self.open_model_manager', source)
+        self.assertIn('self._topnav_button(navigation, "Models", self.open_model_manager)', source)
         self.assertIn('text="Manage / download models…"', source)
 
     def test_model_manager_supports_pull_select_and_delete(self):
@@ -692,7 +692,7 @@ class V180BrandingRegressionTests(unittest.TestCase):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn('Path("assets") / "jarvis.png"', source)
         self.assertIn("self.brand_logo_image = ImageTk.PhotoImage(logo)", source)
-        self.assertIn("self.hero_logo_image = ImageTk.PhotoImage(icon)", source)
+        self.assertIn("self.topnav_button(navigation, \"Settings\", self.open_settings)", source)
 
     def test_build_bundles_the_brand_logo_for_the_main_gui(self):
         build = (PROJECT_ROOT / "build_release.bat").read_text(encoding="utf-8")
