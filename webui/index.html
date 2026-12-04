@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none';">
+<title>J.A.R.V.I.S. — Neural Command Suite</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#030812;--side:#071124;--panel:rgba(11,25,51,.78);--panel2:rgba(16,35,71,.66);
+  --panel3:#0b1d31;--line:rgba(56,189,248,.16);--line2:rgba(56,189,248,.27);
+  --text:#f1f8fc;--muted:#8fa8bd;--muted2:#617d95;--cyan:#00d8ff;--blue:#2563eb;--sky:#38bdf8;
+  --green:#49dda2;--red:#ff8294;--amber:#f3c56b;--radius:20px;--radius-sm:13px;
+  --shadow:0 18px 55px rgba(0,0,0,.25);--gradient:linear-gradient(115deg,#2563eb 0%,#00d8ff 58%,#38bdf8 100%);
+}
+[data-theme="arctic"]{color-scheme:light;--bg:#eaf1f7;--side:#dfeaf4;--panel:rgba(255,255,255,.86);--panel2:rgba(228,239,249,.9);--panel3:#edf4f9;--line:rgba(31,105,155,.16);--line2:rgba(31,105,155,.26);--text:#162c40;--muted:#5e788d;--muted2:#70889b;--cyan:#008eae;--blue:#286dca;--sky:#3f91c9;--shadow:0 18px 55px rgba(30,60,90,.12)}
+[data-theme="emerald"]{--bg:#061816;--side:#09221e;--panel:rgba(12,42,36,.85);--panel2:rgba(18,59,49,.72);--panel3:#0c2822;--line:rgba(75,224,168,.17);--line2:rgba(75,224,168,.29);--cyan:#4be0a8;--blue:#278d91;--sky:#6bdcbc;--gradient:linear-gradient(115deg,#168e85,#4be0a8,#8cecc8)}
+[data-theme="violet"]{--bg:#0d0a19;--side:#171127;--panel:rgba(34,25,57,.86);--panel2:rgba(49,37,78,.74);--panel3:#1a1430;--line:rgba(196,154,255,.18);--line2:rgba(196,154,255,.3);--cyan:#c49aff;--blue:#6f7cf3;--sky:#9f9afa;--gradient:linear-gradient(115deg,#6557e8,#ae82fa,#72c5ff)}
+[data-theme="crimson"]{--bg:#170b14;--side:#24111e;--panel:rgba(51,24,40,.86);--panel2:rgba(70,31,54,.72);--panel3:#2b1724;--line:rgba(255,120,158,.17);--line2:rgba(255,120,158,.3);--cyan:#ff789e;--blue:#b75b9b;--sky:#ee9ac0;--gradient:linear-gradient(115deg,#9e3979,#ff789e,#e7a7e0)}
+[data-theme="amber"]{--bg:#161207;--side:#211b0c;--panel:rgba(48,38,14,.87);--panel2:rgba(67,51,16,.74);--panel3:#2a210e;--line:rgba(255,200,87,.18);--line2:rgba(255,200,87,.3);--cyan:#ffc857;--blue:#d6972a;--sky:#f2ce7d;--gradient:linear-gradient(115deg,#be7f20,#ffc857,#ffe4a0)}
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden}
+body{font-family:Inter,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--text);font-size:13px}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.ambient{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0;background:
+ radial-gradient(ellipse 34rem 28rem at 4% -5%,rgba(37,99,235,.17),transparent 70%),
+ radial-gradient(ellipse 40rem 34rem at 55% 36%,rgba(0,216,255,.09),transparent 72%),
+ radial-gradient(ellipse 36rem 32rem at 100% 100%,rgba(79,70,229,.15),transparent 70%)}
+.ambient:before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(56,189,248,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,.035) 1px,transparent 1px);background-size:36px 36px;mask-image:linear-gradient(180deg,black,transparent 92%)}
+.shell{position:relative;z-index:1;height:100%;width:100%;display:grid;grid-template-columns:252px minmax(420px,1fr) 304px;gap:12px;padding:12px}
+.glass{background:var(--panel);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid var(--line);box-shadow:var(--shadow)}
+.sidebar,.telemetry{border-radius:var(--radius);min-height:0;overflow:hidden}
+.sidebar{display:flex;flex-direction:column;background:rgba(7,17,36,.86)}
+.brand{height:82px;display:flex;align-items:center;gap:12px;padding:0 19px;border-bottom:1px solid var(--line);flex-shrink:0}
+.brand-mark{width:42px;height:42px;border-radius:15px;background:var(--gradient);padding:1.5px;box-shadow:0 0 28px rgba(0,216,255,.19)}
+.brand-core{width:100%;height:100%;border-radius:14px;background:#061326;display:grid;place-items:center}
+.brand-core:after{content:"";width:13px;height:13px;border-radius:50%;background:var(--cyan);box-shadow:0 0 16px var(--cyan)}
+.brand-name{font-weight:750;letter-spacing:.14em;font-size:14px}
+.brand-sub{font-size:10px;color:var(--muted);margin-top:4px;letter-spacing:.05em}
+.nav-scroll{padding:18px 12px;overflow:auto;flex:1}
+.nav-label{font:10px "JetBrains Mono",Consolas,monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--muted2);padding:9px 12px 8px}
+.nav-btn{display:flex;align-items:center;justify-content:space-between;width:100%;padding:11px 13px;margin:2px 0;border:1px solid transparent;border-radius:13px;color:var(--muted);background:transparent;text-align:left;transition:.18s ease}
+.nav-btn:hover{color:var(--text);background:rgba(56,189,248,.055);border-color:var(--line)}
+.nav-btn.active{color:var(--cyan);background:linear-gradient(100deg,rgba(0,216,255,.14),rgba(37,99,235,.12));border-color:var(--line2);box-shadow:inset 3px 0 0 var(--cyan)}
+.nav-left{display:flex;align-items:center;gap:12px}
+.nav-icon{width:18px;text-align:center;font-size:15px;color:var(--cyan)}
+.nav-count{font:10px "JetBrains Mono",Consolas,monospace;color:var(--muted2)}
+.profile-card{margin:12px;padding:12px;border-radius:15px;background:linear-gradient(145deg,rgba(16,35,71,.65),rgba(7,17,36,.66));border:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.avatar{height:37px;width:37px;display:grid;place-items:center;border-radius:12px;background:linear-gradient(135deg,rgba(56,189,248,.24),rgba(37,99,235,.25));border:1px solid var(--line2);color:var(--cyan);font-weight:700}
+.profile-meta{min-width:0;flex:1}
+.profile-meta strong{display:block;font-size:11px}
+.profile-meta span{display:block;color:var(--muted);font:9px "JetBrains Mono",Consolas,monospace;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.workspace{min-width:0;min-height:0;display:flex;flex-direction:column;gap:12px}
+.topbar{height:72px;border-radius:var(--radius);display:flex;align-items:center;justify-content:space-between;padding:0 22px;flex-shrink:0}
+.title{font-weight:700;font-size:15px;letter-spacing:-.02em}
+.subtitle{margin-top:4px;font-size:11px;color:var(--muted)}
+.top-actions{display:flex;align-items:center;gap:9px}
+.clock{font:11px "JetBrains Mono",Consolas,monospace;color:var(--muted);padding:9px 11px;border-radius:11px;background:rgba(7,17,36,.42);border:1px solid var(--line)}
+.status-pill{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border-radius:999px;color:var(--green);font:10px "JetBrains Mono",Consolas,monospace;background:rgba(73,221,162,.08);border:1px solid rgba(73,221,162,.2)}
+.dot{width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 10px currentColor}
+.icon-btn,.soft-btn{border:1px solid var(--line);background:rgba(56,189,248,.07);color:var(--cyan);border-radius:12px;padding:9px 12px;transition:.18s}
+.icon-btn:hover,.soft-btn:hover{background:rgba(56,189,248,.15);border-color:var(--line2)}
+.view{display:none;flex:1;min-height:0;overflow:auto;border-radius:var(--radius);padding:22px}
+.view.active{display:block}
+.view-command{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.core-banner{padding:20px 24px 17px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(16,35,71,.43),transparent);flex-shrink:0}
+.core-row{max-width:960px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:20px}
+.core-left{display:flex;align-items:center;gap:17px;min-width:0}
+.core-orbit{position:relative;width:72px;height:72px;flex-shrink:0;display:grid;place-items:center}
+.ring{position:absolute;inset:0;border:1px dashed rgba(0,216,255,.45);border-radius:50%;animation:spin 18s linear infinite}
+.ring:after{content:"";position:absolute;top:7px;left:9px;width:4px;height:4px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
+.ring.inner{inset:9px;border-style:solid;border-color:var(--cyan) transparent var(--blue) transparent;border-width:2px;animation:spinrev 12s linear infinite}
+.orb{width:43px;height:43px;border-radius:50%;background:var(--gradient);box-shadow:0 0 32px rgba(0,216,255,.32),inset 0 0 18px rgba(255,255,255,.35);animation:breathe 3s ease-in-out infinite;display:grid;place-items:center}
+.orb:after{content:"";width:11px;height:11px;background:#fff;border-radius:50%;filter:blur(1px)}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes spinrev{to{transform:rotate(-360deg)}}@keyframes breathe{50%{transform:scale(1.06);box-shadow:0 0 43px rgba(0,216,255,.48),inset 0 0 18px rgba(255,255,255,.4)}}
+.core-state{font:10px "JetBrains Mono",Consolas,monospace;color:var(--cyan);letter-spacing:.14em;text-transform:uppercase}
+.core-heading{font-size:15px;font-weight:550;margin-top:7px}
+.core-hint{font:10px "JetBrains Mono",Consolas,monospace;color:var(--muted);margin-top:8px}
+.wave{height:5px;display:flex;gap:3px;align-items:center;margin-top:9px}
+.wave i{width:3px;border-radius:9px;height:5px;background:var(--cyan);opacity:.65}
+.wave i:nth-child(2n){height:10px;opacity:.85}.wave i:nth-child(3n){height:7px}
+.core-metrics{text-align:right;flex-shrink:0}
+.core-metrics label{font:9px "JetBrains Mono",Consolas,monospace;color:var(--muted2);letter-spacing:.13em}
+.core-metrics strong{display:block;color:var(--cyan);font:11px "JetBrains Mono",Consolas,monospace;margin-top:7px}
+.chat-stream{flex:1;min-height:0;overflow:auto;padding:22px 24px}
+.messages{max-width:960px;margin:auto;display:flex;flex-direction:column;gap:19px}
+.message{display:flex;gap:11px;align-items:flex-start;animation:rise .22s ease}
+.message.user{justify-content:flex-end}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.message-avatar{width:34px;height:34px;flex-shrink:0;border-radius:12px;display:grid;place-items:center;background:rgba(0,216,255,.12);border:1px solid rgba(0,216,255,.23);color:var(--cyan);font-weight:700}
+.message.user .message-avatar{background:rgba(37,99,235,.25);color:#c8e9ff;border-color:rgba(56,189,248,.28)}
+.message-column{max-width:min(78%,690px);min-width:0}
+.message.user .message-column{text-align:right}
+.message-meta{display:flex;align-items:center;gap:8px;margin:0 4px 7px;font-size:10px;color:var(--muted)}
+.message.user .message-meta{justify-content:flex-end}
+.message-meta strong{color:var(--cyan);font-size:11px}
+.bubble{padding:14px 16px;border:1px solid var(--line);background:linear-gradient(145deg,rgba(16,35,71,.72),rgba(7,17,36,.75));border-radius:17px;border-top-left-radius:5px;line-height:1.65;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 9px 24px rgba(0,0,0,.12)}
+.message.user .bubble{border-color:rgba(56,189,248,.3);background:linear-gradient(135deg,rgba(37,99,235,.82),rgba(0,160,200,.65));border-top-left-radius:17px;border-top-right-radius:5px;text-align:left}
+.composer-area{padding:12px 24px 20px;background:linear-gradient(0deg,var(--bg),rgba(3,8,18,.72),transparent);flex-shrink:0}
+.composer-inner{max-width:960px;margin:auto}
+.quick-chips{display:flex;gap:8px;overflow-x:auto;padding:0 0 10px}
+.chip{flex-shrink:0;border:1px solid var(--line);border-radius:999px;padding:8px 12px;background:rgba(56,189,248,.07);color:#b8eaff;font-size:10px;transition:.18s}
+.chip:hover{background:rgba(56,189,248,.15);border-color:var(--line2);transform:translateY(-1px)}
+.composer{display:flex;gap:9px;align-items:center;padding:8px;border-radius:18px;border:1px solid rgba(56,189,248,.25);background:rgba(11,25,51,.88);box-shadow:0 0 0 1px rgba(37,99,235,.04),0 0 26px rgba(0,216,255,.06);transition:.2s}
+.composer:focus-within{border-color:rgba(0,216,255,.65);box-shadow:0 0 25px rgba(0,216,255,.12)}
+.composer input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--text);padding:11px 5px;font-size:12px}
+.composer input::placeholder{color:var(--muted2)}
+.send-btn,.primary-btn{border:0;border-radius:12px;background:var(--gradient);color:#041321;padding:11px 16px;font-weight:750;font-size:11px;box-shadow:0 8px 22px rgba(0,216,255,.12);transition:.18s}
+.send-btn:hover,.primary-btn:hover{filter:brightness(1.1);transform:translateY(-1px)}
+.send-btn:disabled{opacity:.45;cursor:wait;transform:none}
+.telemetry{display:flex;flex-direction:column;overflow:auto;padding:17px;gap:18px}
+.section-title{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font:10px "JetBrains Mono",Consolas,monospace;text-transform:uppercase;letter-spacing:.12em}
+.telemetry-card,.card{border-radius:17px;padding:15px;background:linear-gradient(145deg,var(--panel2),rgba(7,17,36,.72));border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.12)}
+.telemetry-card{display:flex;flex-direction:column;gap:12px}
+.metric-line{display:flex;justify-content:space-between;align-items:center;font:10px "JetBrains Mono",Consolas,monospace;color:var(--muted)}
+.metric-line strong{color:var(--cyan);font-size:11px}
+.meter{height:5px;border-radius:999px;background:rgba(56,189,248,.1);overflow:hidden}
+.meter span{display:block;height:100%;border-radius:999px;background:var(--gradient);width:0;transition:width .4s}
+.module{display:flex;align-items:center;justify-content:space-between;padding:10px 11px;border:1px solid var(--line);border-radius:13px;background:rgba(7,17,36,.28);font-size:10px}
+.module b{font-weight:550}.module span{font:9px "JetBrains Mono",Consolas,monospace;color:var(--green)}
+.event-list{display:flex;flex-direction:column;gap:7px}
+.event-item{border:1px solid var(--line);border-radius:11px;padding:9px 10px;background:rgba(7,17,36,.32);font:9px "JetBrains Mono",Consolas,monospace;color:var(--muted);overflow-wrap:anywhere}
+.event-item time{color:var(--cyan);margin-right:6px}
+.page-title{font-size:18px;font-weight:700;letter-spacing:-.03em}
+.page-sub{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.55}
+.page-head{margin-bottom:20px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.card{min-width:0}
+.card h3{font-size:12px;margin:0 0 7px;font-weight:700}
+.card p{font-size:10px;color:var(--muted);line-height:1.55;margin:0 0 13px}
+.card + .card{min-width:0}
+.form-row{display:flex;gap:8px;align-items:center}
+.field{width:100%;border:1px solid var(--line);border-radius:11px;background:rgba(3,8,18,.42);color:var(--text);padding:10px 11px;min-width:0}
+.field::placeholder{color:var(--muted2)}
+select.field{cursor:pointer}
+textarea.field{resize:vertical;min-height:100px;line-height:1.5}
+.action-btn{border:1px solid var(--line2);border-radius:11px;background:rgba(56,189,248,.1);color:var(--cyan);padding:9px 12px;font-size:10px;white-space:nowrap}
+.action-btn:hover{background:rgba(56,189,248,.19)}
+.danger-btn{border:1px solid rgba(255,130,148,.25);background:rgba(255,130,148,.07);color:var(--red);border-radius:10px;padding:7px 10px;font-size:9px}
+.stack{display:flex;flex-direction:column;gap:10px}
+.stack-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;border:1px solid var(--line);border-radius:12px;background:rgba(7,17,36,.3)}
+.stack-row strong{font-size:10px;font-weight:650}.stack-row small{display:block;color:var(--muted);font-size:9px;margin-top:4px;overflow-wrap:anywhere}
+.kpi{font-size:25px;font-weight:750;letter-spacing:-.04em;margin:9px 0 4px;color:var(--cyan)}
+.kpi-label{font:9px "JetBrains Mono",Consolas,monospace;color:var(--muted);letter-spacing:.08em}
+.subtle{font-size:10px;color:var(--muted);line-height:1.5}
+.status-text{font-size:10px;color:var(--muted);margin-top:10px;white-space:pre-wrap}
+.field-label{display:block;font-size:9px;color:var(--muted);font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:10px 0 6px}
+.toggle{width:37px;height:21px;border:1px solid var(--line2);border-radius:999px;background:rgba(7,17,36,.7);position:relative;cursor:pointer;padding:0;flex-shrink:0}
+.toggle:after{content:"";position:absolute;width:15px;height:15px;top:2px;left:2px;border-radius:50%;background:var(--muted);transition:.18s}
+.toggle.on{background:rgba(0,216,255,.25);border-color:var(--cyan)}
+.toggle.on:after{left:18px;background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
+.toast{position:fixed;z-index:20;top:22px;left:50%;transform:translate(-50%,-12px);opacity:0;pointer-events:none;padding:11px 16px;border-radius:13px;background:rgba(8,26,47,.96);border:1px solid var(--line2);color:#c5f4ff;box-shadow:var(--shadow);font-size:11px;transition:.22s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.hidden{display:none!important}
+::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-thumb{background:rgba(56,189,248,.25);border-radius:999px}::-webkit-scrollbar-track{background:transparent}
+@media(max-width:1180px){.shell{grid-template-columns:220px minmax(350px,1fr)}.telemetry{display:none}}
+@media(max-width:780px){html,body{overflow:auto}.shell{height:100%;min-height:680px;grid-template-columns:1fr;padding:8px}.sidebar{display:none}.workspace{min-height:0}.topbar{height:64px}.core-metrics{display:none}.grid,.grid.three{grid-template-columns:1fr}.view{padding:17px}.chat-stream{padding:17px}.composer-area{padding:10px 15px 15px}.message-column{max-width:88%}}
+</style>
+</head>
+<body>
+<div class="ambient"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="shell">
+  <aside class="sidebar glass">
+    <div class="brand">
+      <div class="brand-mark"><div class="brand-core"></div></div>
+      <div><div class="brand-name">J.A.R.V.I.S.</div><div class="brand-sub">NEURAL COMMAND SUITE <span id="version-label">v1.9.0</span></div></div>
+    </div>
+    <nav class="nav-scroll" aria-label="Main navigation">
+      <div class="nav-label">Core interfaces</div>
+      <button class="nav-btn active" data-view="command"><span class="nav-left"><span class="nav-icon">⌘</span>Command Centre</span><span class="nav-count">01</span></button>
+      <button class="nav-btn" data-view="voice"><span class="nav-left"><span class="nav-icon">♫</span>Voice & Audio</span></button>
+      <button class="nav-btn" data-view="tasks"><span class="nav-left"><span class="nav-icon">◷</span>Tasks & Automation</span><span class="nav-count" id="task-count">—</span></button>
+      <button class="nav-btn" data-view="knowledge"><span class="nav-left"><span class="nav-icon">▤</span>Knowledge Base</span></button>
+      <div class="nav-label" style="padding-top:24px">Infrastructure</div>
+      <button class="nav-btn" data-view="diagnostics"><span class="nav-left"><span class="nav-icon">⌁</span>System Diagnostics</span></button>
+      <button class="nav-btn" data-view="settings"><span class="nav-left"><span class="nav-icon">⚙</span>Settings</span></button>
+      <button class="nav-btn" data-view="admin"><span class="nav-left"><span class="nav-icon">▣</span>Owner Admin</span></button>
+    </nav>
+    <div class="profile-card">
+      <div class="avatar">J</div>
+      <div class="profile-meta"><strong>LOCAL PROFILE</strong><span id="profile-name">PERSONAL DESKTOP SESSION</span></div>
+      <span class="dot" style="color:var(--green)"></span>
+    </div>
+  </aside>
+
+  <main class="workspace">
+    <header class="topbar glass">
+      <div><div class="title" id="header-title">Command Centre</div><div class="subtitle" id="header-subtitle">Local intelligence and desktop controls</div></div>
+      <div class="top-actions">
+        <span class="status-pill" id="connection-pill"><i class="dot"></i><span>CONNECTING</span></span>
+        <span class="clock" id="clock">--:--:--</span>
+        <button class="icon-btn" id="reset-chat" title="Clear conversation">↺</button>
+      </div>
+    </header>
+
+    <section class="view view-command active" id="view-command">
+      <div class="core-banner">
+        <div class="core-row">
+          <div class="core-left">
+            <div class="core-orbit" aria-hidden="true"><div class="ring"></div><div class="ring inner"></div><div class="orb"></div></div>
+            <div><div class="core-state" id="core-status">CORE STANDBY — READY</div><div class="core-heading">How may I assist you today?</div><div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="core-hint" id="core-hint">LOCAL MODEL · PRIVATE ON-DEVICE SESSION</div></div>
+          </div>
+          <div class="core-metrics"><label>ACTIVE MODEL</label><strong id="hero-model">Checking Ollama…</strong><div class="core-hint" id="hero-context">Context not yet loaded</div></div>
+        </div>
+      </div>
+      <div class="chat-stream" id="chat-stream"><div class="messages" id="messages">
+        <div class="message"><div class="message-avatar">J</div><div class="message-column"><div class="message-meta"><strong>J.A.R.V.I.S.</strong><span>LOCAL SESSION</span></div><div class="bubble">I'm online and ready. Ask me anything, or use one of the quick actions below. Your requests are processed through your configured local assistant.</div></div></div>
+      </div></div>
+      <div class="composer-area">
+        <div class="composer-inner">
+          <div class="quick-chips">
+            <button class="chip" data-prompt="Run a system health check">⌁ System health</button>
+            <button class="chip" data-prompt="What time is it?">◷ Current time</button>
+            <button class="chip" data-prompt="Summarise my notes">▤ Summarise notes</button>
+            <button class="chip" data-prompt="Show my active timers and reminders">⏱ Timers & reminders</button>
+          </div>
+          <form class="composer" id="command-form"><button type="button" class="icon-btn" id="attach-note" title="Save a note">＋</button><input id="command-input" autocomplete="off" maxlength="12000" placeholder="Enter a directive or ask J.A.R.V.I.S.…" aria-label="Message J.A.R.V.I.S."><button class="send-btn" id="send-btn" type="submit">Execute&nbsp; ↗</button></form>
+          <div class="status-text" id="request-status" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-voice">
+      <div class="page-head"><div class="page-title">Voice & Audio</div><div class="page-sub">Configure local speech output, response profiles and timer alarm sounds.</div></div>
+      <div class="grid">
+        <div class="card"><h3>Speech output</h3><p>Uses installed Windows voices. Speech is generated locally on this device.</p><div class="stack-row"><div><strong>Spoken responses</strong><small>Enable or disable J.A.R.V.I.S. speech</small></div><button class="toggle" id="voice-toggle" role="switch" aria-checked="true"></button></div><label class="field-label" for="voice-select">Installed voice</label><select class="field" id="voice-select"></select><label class="field-label" for="voice-rate">Speech rate <span id="rate-label">205</span></label><input id="voice-rate" type="range" min="100" max="260" value="205" style="width:100%;accent-color:var(--cyan)"><button class="action-btn" id="save-voice" style="margin-top:12px">Save voice settings</button></div>
+        <div class="card"><h3>Character profile</h3><p>Choose a response style. These instructions are temporary context and are not saved into your chat history.</p><select class="field" id="profile-select"></select><button class="action-btn" id="save-profile" style="margin-top:12px">Apply profile</button><div class="status-text" id="profile-status"></div></div>
+        <div class="card"><h3>Timer alarm sound</h3><p>Preview built-in or imported sounds. Imported audio remains in your local J.A.R.V.I.S. data folder.</p><select class="field" id="alarm-select"></select><div class="form-row" style="margin-top:10px"><button class="action-btn" id="preview-alarm">▶ Preview</button><button class="action-btn" id="import-alarm">＋ Import audio</button><button class="action-btn" id="save-alarm">Save selection</button></div><div class="status-text" id="alarm-status"></div></div>
+        <div class="card"><h3>Audio channel</h3><div class="kpi" id="voice-state">READY</div><div class="subtle">No microphone is activated automatically by this interface. Voice input remains an explicit action in the existing command workflows.</div></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-tasks">
+      <div class="page-head"><div class="page-title">Tasks & Automation</div><div class="page-sub">Timers, saved reminders and your locally tracked job queue.</div></div>
+      <div class="grid">
+        <div class="card"><h3>Countdown timer</h3><p>Set a timer with the current custom alarm sound.</p><div class="form-row"><input class="field" id="timer-minutes" type="number" min="0" max="10080" step="any" placeholder="Minutes"><input class="field" id="timer-label" maxlength="60" placeholder="Label"></div><button class="primary-btn" id="start-timer" style="margin-top:10px">Start timer</button><button class="action-btn" id="cancel-timers" style="margin-left:6px">Cancel all</button><div class="status-text" id="timer-status"></div></div>
+        <div class="card"><h3>Natural-language reminder</h3><p>Examples: “Check the build in 30 minutes” or “Call the dentist tomorrow morning”.</p><input class="field" id="reminder-input" maxlength="300" placeholder="Describe your reminder and when it is due"><button class="primary-btn" id="add-reminder" style="margin-top:10px">Save reminder</button><div class="status-text" id="reminder-status"></div></div>
+        <div class="card"><h3>Saved reminders</h3><div class="stack" id="reminder-list"><div class="subtle">Loading reminders…</div></div></div>
+        <div class="card"><h3>Agent Job Centre</h3><p>Tracks work and requires your approval. Jobs are not unattended background agents.</p><input class="field" id="job-title" maxlength="160" placeholder="Job title"><textarea class="field" id="job-description" maxlength="2000" placeholder="Description (optional)" style="margin-top:8px;min-height:66px"></textarea><button class="action-btn" id="add-job" style="margin-top:8px">Create job</button><div class="stack" id="job-list" style="margin-top:12px"></div></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-knowledge">
+      <div class="page-head"><div class="page-title">Knowledge Base</div><div class="page-sub">Your local notes, explicit Memory Vault entries and deterministic Workspace utilities.</div></div>
+      <div class="grid">
+        <div class="card"><h3>Quick note</h3><p>Save a note into your local J.A.R.V.I.S. notes file.</p><textarea class="field" id="note-input" maxlength="4000" placeholder="Write a note…"></textarea><button class="primary-btn" id="save-note" style="margin-top:9px">Save note</button><button class="action-btn" id="read-notes" style="margin-left:6px">Read notes</button><div class="status-text" id="notes-output"></div></div>
+        <div class="card"><h3>Memory Vault</h3><p>Only facts you explicitly save are stored here. Search and remove entries at any time.</p><div class="form-row"><input class="field" id="memory-input" maxlength="1200" placeholder="Something to remember"><button class="action-btn" id="add-memory">Save</button></div><input class="field" id="memory-search" placeholder="Search saved memories…" style="margin-top:8px"><div class="stack" id="memory-list" style="margin-top:10px"></div></div>
+        <div class="card"><h3>Workspace utility</h3><p>Run one of the existing local-first Workspace commands.</p><input class="field" id="workspace-command" placeholder="e.g. Convert 5 miles to km"><button class="action-btn" id="run-workspace" style="margin-top:9px">Run utility</button><div class="status-text" id="workspace-output"></div></div>
+        <div class="card"><h3>Local conversation</h3><p>Your recent conversation is stored locally in the existing conversations file. Clearing the current session does not delete Memory Vault entries or notes.</p><button class="action-btn" id="clear-conversation">Clear current conversation</button></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-diagnostics">
+      <div class="page-head"><div class="page-title">System Diagnostics</div><div class="page-sub">Actual Windows memory, CPU and disk readings, plus the local Ollama connection.</div></div>
+      <div class="grid three">
+        <div class="card"><div class="kpi-label">CPU UTILISATION</div><div class="kpi" id="diag-cpu">—</div><div class="meter"><span id="cpu-meter"></span></div></div>
+        <div class="card"><div class="kpi-label">MEMORY USAGE</div><div class="kpi" id="diag-memory">—</div><div class="meter"><span id="memory-meter"></span></div><div class="subtle" id="memory-detail"></div></div>
+        <div class="card"><div class="kpi-label">DISK USAGE</div><div class="kpi" id="diag-disk">—</div><div class="meter"><span id="disk-meter"></span></div><div class="subtle" id="disk-detail"></div></div>
+      </div>
+      <div class="grid" style="margin-top:14px">
+        <div class="card"><h3>Ollama connection</h3><div class="kpi" id="diag-ollama">CHECKING</div><div class="subtle" id="ollama-detail">Reading local Ollama status…</div><button class="action-btn" id="refresh-state" style="margin-top:12px">Refresh status</button></div>
+        <div class="card"><h3>Installed local models</h3><label class="field-label" for="model-select">Selected model</label><select class="field" id="model-select"></select><label class="field-label" for="context-select">Context window</label><select class="field" id="context-select"><option>2048</option><option>4096</option><option>8192</option><option>16384</option><option>32768</option></select><button class="action-btn" id="save-model" style="margin-top:12px">Save model settings</button><div class="status-text" id="model-status"></div></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-settings">
+      <div class="page-head"><div class="page-title">Interface Settings</div><div class="page-sub">Tune the appearance and local assistant preferences.</div></div>
+      <div class="grid">
+        <div class="card"><h3>Appearance</h3><p>Choose a complete interface palette. Colours apply immediately and are saved locally.</p><label class="field-label" for="theme-select">Colour theme</label><select class="field" id="theme-select"><option value="midnight">Midnight Blue</option><option value="arctic">Arctic Light</option><option value="emerald">Emerald</option><option value="violet">Nebula Violet</option><option value="crimson">Crimson</option><option value="amber">Solar Amber</option></select><div class="status-text">The blue-to-cyan gradient accents adapt to the active theme.</div></div>
+        <div class="card"><h3>Application details</h3><div class="stack-row"><div><strong>Application version</strong><small>Installed desktop build</small></div><strong id="settings-version">—</strong></div><div class="stack-row" style="margin-top:8px"><div><strong>Local model</strong><small>Configured Ollama model</small></div><strong id="settings-model">—</strong></div><div class="stack-row" style="margin-top:8px"><div><strong>Setup wizard</strong><small>Initial preferences</small></div><strong id="setup-state">—</strong></div><button class="action-btn" id="complete-setup" style="margin-top:12px">Mark setup as complete</button></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-admin">
+      <div class="page-head"><div class="page-title">Owner Admin Area</div><div class="page-sub">Local app-level security gate and diagnostics. This is not a Windows account identity check.</div></div>
+      <div class="grid">
+        <div class="card" id="admin-gate"><h3 id="admin-gate-title">Owner authentication</h3><p id="admin-gate-description">Unlock the local admin dashboard. Your password is stored as a salted hash, never as plain text.</p><label class="field-label" for="admin-password">Password</label><input class="field" type="password" id="admin-password" maxlength="256" autocomplete="current-password"><div id="admin-confirm-wrap" class="hidden"><label class="field-label" for="admin-confirm">Confirm password</label><input class="field" type="password" id="admin-confirm" maxlength="256" autocomplete="new-password"></div><button class="primary-btn" id="admin-submit" style="margin-top:12px">Unlock admin</button><div class="status-text" id="admin-status"></div></div>
+        <div class="card hidden" id="admin-dashboard"><div class="form-row" style="justify-content:space-between"><h3>Local application diagnostics</h3><button class="action-btn" id="admin-lock">Lock</button></div><div class="grid three" style="margin-top:14px"><div><div class="kpi" id="admin-files">—</div><div class="kpi-label">SOURCE FILES</div></div><div><div class="kpi" id="admin-loc">—</div><div class="kpi-label">LINES OF CODE</div></div><div><div class="kpi" id="admin-errors">—</div><div class="kpi-label">LOGGED ERRORS</div></div></div><div class="subtle" id="admin-more" style="margin-top:15px"></div></div>
+      </div>
+    </section>
+  </main>
+
+  <aside class="telemetry glass">
+    <div class="section-title"><span>◉ System telemetry</span><span class="dot" style="color:var(--green)"></span></div>
+    <div class="telemetry-card">
+      <div class="metric-line"><span>CPU CLUSTER</span><strong id="side-cpu">—</strong></div><div class="meter"><span id="side-cpu-meter"></span></div>
+      <div class="metric-line"><span>MEMORY</span><strong id="side-memory">—</strong></div><div class="meter"><span id="side-memory-meter"></span></div>
+      <div class="metric-line"><span>DISK</span><strong id="side-disk">—</strong></div><div class="meter"><span id="side-disk-meter"></span></div>
+      <div class="metric-line" style="padding-top:4px;border-top:1px solid var(--line)"><span>ACTIVE TIMERS</span><strong id="side-timers">0</strong></div>
+    </div>
+    <div><div class="section-title" style="margin-bottom:9px">Connected modules</div><div class="stack"><div class="module"><b>Local Ollama</b><span id="module-ollama">CHECKING</span></div><div class="module"><b>Windows telemetry</b><span>LOCAL</span></div><div class="module"><b>Memory Vault</b><span>LOCAL</span></div><div class="module"><b>WebView2 bridge</b><span id="module-bridge">STARTING</span></div></div></div>
+    <div><div class="section-title" style="margin-bottom:9px">Event stream</div><div class="event-list" id="event-list"><div class="event-item"><time>BOOT</time>Interface starting…</div></div></div>
+  </aside>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const state = { apiReady:false, busy:false, data:null, toastTimer:null, eventRows:[] };
+  const titles = {
+    command:["Command Centre","Local intelligence and desktop controls"],
+    voice:["Voice & Audio","Local speech output, profiles and alarm sounds"],
+    tasks:["Tasks & Automation","Timers, reminders and your local job queue"],
+    knowledge:["Knowledge Base","Notes, explicit memories and Workspace utilities"],
+    diagnostics:["System Diagnostics","Live Windows telemetry and local Ollama status"],
+    settings:["Settings","Appearance and local assistant preferences"],
+    admin:["Owner Admin","Local password-gated application diagnostics"]
+  };
+  function toast(message){
+    $("toast").textContent=String(message||"");
+    $("toast").classList.add("show");
+    clearTimeout(state.toastTimer);
+    state.toastTimer=setTimeout(()=>$("toast").classList.remove("show"),2800);
+  }
+  function logEvent(message){
+    const now=new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+    state.eventRows.unshift({time:now,text:String(message||"").slice(0,180)});
+    state.eventRows=state.eventRows.slice(0,7);
+    $("event-list").replaceChildren();
+    state.eventRows.forEach(item=>{
+      const row=document.createElement("div");row.className="event-item";
+      const time=document.createElement("time");time.textContent=item.time;
+      row.append(time,document.createTextNode(item.text));$("event-list").append(row);
+    });
+  }
+  function showView(name){
+    if(!titles[name])name="command";
+    document.querySelectorAll(".nav-btn").forEach(button=>button.classList.toggle("active",button.dataset.view===name));
+    document.querySelectorAll(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));
+    $("header-title").textContent=titles[name][0];$("header-subtitle").textContent=titles[name][1];
+    if(name==="tasks")refreshTasks();
+    if(name==="knowledge"){refreshMemories();$("notes-output").textContent="";}
+    if(name==="admin")refreshAdmin();
+  }
+  function appendMessage(role,message,timeLabel){
+    const wrapper=document.createElement("div");wrapper.className="message"+(role==="user"?" user":"");
+    const avatar=document.createElement("div");avatar.className="message-avatar";avatar.textContent=role==="user"?"YOU":"J";
+    const column=document.createElement("div");column.className="message-column";
+    const meta=document.createElement("div");meta.className="message-meta";
+    const name=document.createElement("strong");name.textContent=role==="user"?"YOU":"J.A.R.V.I.S.";
+    const time=document.createElement("span");time.textContent=timeLabel||new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+    if(role==="user"){meta.append(time,name);column.append(meta);const bubble=document.createElement("div");bubble.className="bubble";bubble.textContent=message;column.append(bubble);wrapper.append(column,avatar);}
+    else{meta.append(name,time);column.append(meta);const bubble=document.createElement("div");bubble.className="bubble";bubble.textContent=message;column.append(bubble);wrapper.append(avatar,column);}
+    $("messages").append(wrapper);$("chat-stream").scrollTop=$("chat-stream").scrollHeight;
+  }
+  async function call(method,...args){
+    if(!state.apiReady||!window.pywebview||!window.pywebview.api)throw new Error("The local desktop bridge is not ready yet.");
+    const fn=window.pywebview.api[method];
+    if(typeof fn!=="function")throw new Error("The requested desktop action is unavailable: "+method);
+    return await fn(...args);
+  }
+  function setBusy(busy){
+    state.busy=!!busy;$("send-btn").disabled=state.busy;$("send-btn").textContent=state.busy?"Working…":"Execute  ↗";
+    $("core-status").textContent=state.busy?"PROCESSING YOUR REQUEST…":"CORE STANDBY — READY";
+    $("request-status").textContent=state.busy?"Your request is being processed by the local assistant.":"";
+  }
+  async function sendMessage(text){
+    const value=String(text||"").trim();if(!value||state.busy)return;
+    try{const result=await call("send_message",value);if(!result.ok)toast(result.error||"Could not send the message.");}
+    catch(error){toast(error.message);}
+  }
+  function setMeter(id,value){
+    const numeric=Number(value);$(id).style.width=Number.isFinite(numeric)?Math.max(0,Math.min(100,numeric))+"%":"0%";
+  }
+  function renderTelemetry(data){
+    const cpu=data.cpu||"Unavailable";$("diag-cpu").textContent=cpu;$("side-cpu").textContent=cpu;
+    setMeter("cpu-meter",parseFloat(cpu));setMeter("side-cpu-meter",parseFloat(cpu));
+    const mem=data.memory_percent;$("diag-memory").textContent=mem==null?"Unavailable":Math.round(mem)+"%";$("side-memory").textContent=mem==null?"Unavailable":Math.round(mem)+"%";
+    setMeter("memory-meter",mem);setMeter("side-memory-meter",mem);
+    $("memory-detail").textContent=data.memory_used==null?"Memory information unavailable":data.memory_used+" / "+data.memory_total+" GB";
+    const disk=data.disk_percent;$("diag-disk").textContent=disk==null?"Unavailable":Math.round(disk)+"%";$("side-disk").textContent=disk==null?"Unavailable":Math.round(disk)+"%";
+    setMeter("disk-meter",disk);setMeter("side-disk-meter",disk);
+    $("disk-detail").textContent=data.disk_free==null?"Disk information unavailable":data.disk_free+" GB free";
+    $("side-timers").textContent=data.active_timers??"0";$("task-count").textContent=(data.active_timers??0)+"";
+  }
+  function fillSelect(id,rows,valueField,labelField,selected){
+    const select=$(id);select.replaceChildren();
+    (rows||[]).forEach(row=>{
+      const option=document.createElement("option");option.value=String(row[valueField]??"");option.textContent=String(row[labelField]??row[valueField]??"");
+      if(option.value===String(selected??""))option.selected=true;select.append(option);
+    });
+  }
+  function applyState(data){
+    state.data=data||{};
+    $("version-label").textContent="v"+(data.version||"");
+    $("settings-version").textContent=data.version||"—";$("settings-model").textContent=data.model||"—";
+    $("hero-model").textContent=data.model||"No model selected";$("hero-context").textContent=(data.num_ctx||"—")+" context";
+    $("profile-name").textContent=String(data.profile||"J.A.R.V.I.S.").toUpperCase();
+    $("connection-pill").querySelector("span").textContent=data.online?"OLLAMA ONLINE":"OLLAMA OFFLINE";
+    $("connection-pill").style.color=data.online?"var(--green)":"var(--amber)";
+    $("connection-pill").style.borderColor=data.online?"rgba(73,221,162,.2)":"rgba(243,197,107,.25)";
+    $("diag-ollama").textContent=data.online?"ONLINE":"OFFLINE";$("diag-ollama").style.color=data.online?"var(--green)":"var(--amber)";
+    $("ollama-detail").textContent=data.connection||"";
+    $("module-ollama").textContent=data.online?"CONNECTED":"OFFLINE";
+    $("theme-select").value=data.theme||"midnight";document.documentElement.dataset.theme=data.theme||"midnight";
+    $("voice-toggle").classList.toggle("on",!!data.voice_enabled);$("voice-toggle").setAttribute("aria-checked",String(!!data.voice_enabled));
+    $("voice-state").textContent=data.voice_enabled?"ENABLED":"DISABLED";
+    $("voice-rate").value=data.voice_rate||205;$("rate-label").textContent=data.voice_rate||205;
+    fillSelect("voice-select",data.voices||[],"id","name",data.voice_id);
+    fillSelect("profile-select",data.profiles||[],"name","name",data.profile);
+    fillSelect("model-select",(data.models||[]).map(name=>({name})).concat((data.models||[]).includes(data.model)?[]:[{name:data.model}]),"name","name",data.model);
+    $("context-select").value=String(data.num_ctx||4096);
+    fillSelect("alarm-select",data.alarms||[],"id","name",null);
+    $("setup-state").textContent=data.setup_completed?"Complete":"Not completed";
+    $("profile-select").value=data.profile||"J.A.R.V.I.S.";
+    renderTelemetry(data);
+    $("messages").replaceChildren();
+    (data.transcript||[]).forEach(row=>appendMessage(row[0],row[1]));
+    if(!(data.transcript||[]).length)appendMessage("assistant","I'm online and ready. Ask me anything, or use one of the quick actions below.");
+    logEvent(data.online?"Local Ollama connection ready.":"Ollama is currently unavailable.");
+    if(!data.setup_completed)toast("Welcome. Review your local preferences in Settings when ready.");
+  }
+  async function refreshState(){
+    try{const data=await call("get_state");applyState(data);}
+    catch(error){toast(error.message);logEvent("Could not load application state.");}
+  }
+  async function refreshTelemetry(){
+    try{renderTelemetry(await call("get_telemetry"));}
+    catch(error){/* A transient telemetry failure should not interrupt the chat. */}
+  }
+  async function refreshTasks(){
+    try{
+      const reminders=await call("get_reminders");$("reminder-list").replaceChildren();
+      if(!reminders.length){$("reminder-list").innerHTML='<div class="subtle">No active reminders.</div>';}
+      reminders.forEach(item=>{
+        const row=document.createElement("div");row.className="stack-row";
+        const info=document.createElement("div");const title=document.createElement("strong");title.textContent=item.title||"Reminder";
+        const small=document.createElement("small");small.textContent=item.due||"";
+        info.append(title,small);const button=document.createElement("button");button.className="danger-btn";button.textContent="Dismiss";
+        button.addEventListener("click",async()=>{const result=await call("dismiss_reminder",item.id);toast(result.ok?"Reminder dismissed.":result.error);refreshTasks();});
+        row.append(info,button);$("reminder-list").append(row);
+      });
+      const jobs=await call("get_jobs");$("job-list").replaceChildren();
+      if(!jobs.length)$("job-list").innerHTML='<div class="subtle">No jobs in the queue.</div>';
+      jobs.slice(0,8).forEach(job=>{
+        const row=document.createElement("div");row.className="stack-row";
+        const info=document.createElement("div");const title=document.createElement("strong");title.textContent=job.title;
+        const small=document.createElement("small");small.textContent=job.status+" · "+(job.progress||0)+"%";
+        info.append(title,small);const action=document.createElement("button");action.className="action-btn";
+        const op=job.status==="queued"?"start":job.status==="in_progress"?"review":job.status==="review"?"approve":"";
+        action.textContent=op==="start"?"Start":op==="review"?"Submit review":op==="approve"?"Approve":"View";
+        action.disabled=!op;
+        action.addEventListener("click",async()=>{
+          let value="";
+          if(op==="review"){value=prompt("Enter the result summary to submit for review:")||"";if(!value)return;}
+          const result=await call("update_job",job.id,op,value);toast(result.ok?"Job updated.":result.error);refreshTasks();
+        });
+        row.append(info,action);$("job-list").append(row);
+      });
+    }catch(error){toast(error.message);}
+  }
+  async function refreshMemories(query){
+    try{
+      const rows=await call("get_memories",query||"");$("memory-list").replaceChildren();
+      if(!rows.length)$("memory-list").innerHTML='<div class="subtle">No saved memories found.</div>';
+      rows.forEach(item=>{
+        const row=document.createElement("div");row.className="stack-row";
+        const info=document.createElement("div");const title=document.createElement("strong");title.textContent=item.content||"";
+        const small=document.createElement("small");small.textContent=item.category||"General";info.append(title,small);
+        const remove=document.createElement("button");remove.className="danger-btn";remove.textContent="Delete";
+        remove.addEventListener("click",async()=>{const result=await call("delete_memory",item.id);toast(result.ok?"Memory deleted.":result.error);refreshMemories($("memory-search").value);});
+        row.append(info,remove);$("memory-list").append(row);
+      });
+    }catch(error){toast(error.message);}
+  }
+  async function refreshAdmin(){
+    try{
+      const status=await call("get_admin_status");$("admin-dashboard").classList.toggle("hidden",!status.unlocked);$("admin-gate").classList.toggle("hidden",!!status.unlocked);
+      $("admin-gate-title").textContent=status.configured?"Owner authentication":"Create owner password";
+      $("admin-gate-description").textContent=status.configured?"Unlock the local owner dashboard.":"Set a local password of at least 12 characters.";
+      $("admin-confirm-wrap").classList.toggle("hidden",status.configured);
+      $("admin-submit").textContent=status.configured?"Unlock admin":"Set owner password";
+      if(status.unlocked){
+        const result=await call("get_admin_stats");
+        if(result.ok){const s=result.stats;$("admin-files").textContent=s.source_files;$("admin-loc").textContent=Number(s.total_lines_of_code||0).toLocaleString();$("admin-errors").textContent=s.errors_found;$("admin-more").textContent="Version "+s.version+" · Model "+s.model+" · "+s.stats_source+" · Log "+s.log_size_bytes+" bytes";}
+      }
+    }catch(error){$("admin-status").textContent=error.message;}
+  }
+  window.JARVIS={
+    onPythonEvent:function(event){
+      const p=event.payload||{};
+      switch(event.event){
+        case "bridge_ready":$("module-bridge").textContent="READY";break;
+        case "user_message":appendMessage("user",p.text);$("command-input").value="";break;
+        case "assistant_message":appendMessage("assistant",p.text);logEvent("Assistant response received.");break;
+        case "request_state":setBusy(p.busy);break;
+        case "conversation_cleared":$("messages").replaceChildren();appendMessage("assistant","Conversation cleared. Your notes and Memory Vault were left untouched.");toast("Current conversation cleared.");break;
+        case "activity":logEvent(p.text);toast(p.text);break;
+        case "theme_changed":document.documentElement.dataset.theme=p.theme;break;
+      }
+    }
+  };
+  document.querySelectorAll(".nav-btn").forEach(button=>button.addEventListener("click",()=>showView(button.dataset.view)));
+  $("command-form").addEventListener("submit",event=>{event.preventDefault();sendMessage($("command-input").value);});
+  $("command-input").addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();$("command-form").requestSubmit();}});
+  document.querySelectorAll("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{showView("command");sendMessage(button.dataset.prompt);}));
+  $("reset-chat").addEventListener("click",async()=>{if(!confirm("Clear the current conversation? Your notes and saved memories will remain."))return;try{const r=await call("clear_conversation");if(!r.ok)toast(r.error);}catch(e){toast(e.message);}});
+  $("attach-note").addEventListener("click",()=>{showView("knowledge");$("note-input").focus();toast("Use Quick note to save text locally.");});
+  $("voice-toggle").addEventListener("click",async()=>{const enabled=!$("voice-toggle").classList.contains("on");try{const r=await call("set_voice_enabled",enabled);if(r.ok){$("voice-toggle").classList.toggle("on",enabled);$("voice-toggle").setAttribute("aria-checked",String(enabled));$("voice-state").textContent=enabled?"ENABLED":"DISABLED";toast("Voice setting saved.");}}catch(e){toast(e.message);}});
+  $("voice-rate").addEventListener("input",()=>$("rate-label").textContent=$("voice-rate").value);
+  $("save-voice").addEventListener("click",async()=>{try{const r=await call("set_voice_preferences",$("voice-select").value,Number($("voice-rate").value));toast(r.ok?"Voice preferences saved.":r.error);}catch(e){toast(e.message);}});
+  $("save-profile").addEventListener("click",async()=>{try{const r=await call("set_profile",$("profile-select").value);$("profile-status").textContent=r.ok?"Active profile: "+r.profile:r.error;if(r.ok){$("profile-name").textContent=r.profile.toUpperCase();toast("Response profile applied.");}}catch(e){toast(e.message);}});
+  $("preview-alarm").addEventListener("click",async()=>{try{const r=await call("preview_alarm",$("alarm-select").value);$("alarm-status").textContent=r.ok?"Preview started.":r.error;}catch(e){toast(e.message);}});
+  $("save-alarm").addEventListener("click",async()=>{try{const r=await call("set_alarm_sound",$("alarm-select").value);$("alarm-status").textContent=r.ok?"Alarm sound saved.":r.error;}catch(e){toast(e.message);}});
+  $("import-alarm").addEventListener("click",async()=>{try{const r=await call("import_alarm_sound");if(r.ok){fillSelect("alarm-select",r.sounds||[],"id","name",r.sound.id);$("alarm-status").textContent="Imported "+r.sound.name;}else if(!r.cancelled)$("alarm-status").textContent=r.error;}catch(e){toast(e.message);}});
+  $("start-timer").addEventListener("click",async()=>{const mins=Number($("timer-minutes").value);if(!Number.isFinite(mins)||mins<=0){$("timer-status").textContent="Enter a duration greater than zero.";return;}try{const r=await call("set_timer",mins*60,$("timer-label").value||"Timer");$("timer-status").textContent=r.message||r.error;refreshTelemetry();}catch(e){toast(e.message);}});
+  $("cancel-timers").addEventListener("click",async()=>{try{const r=await call("cancel_timers");$("timer-status").textContent=r.message;refreshTelemetry();}catch(e){toast(e.message);}});
+  $("add-reminder").addEventListener("click",async()=>{try{const r=await call("create_reminder",$("reminder-input").value);$("reminder-status").textContent=r.ok?"Reminder saved.":r.error;if(r.ok){$("reminder-input").value="";refreshTasks();}}catch(e){toast(e.message);}});
+  $("add-job").addEventListener("click",async()=>{try{const r=await call("add_job",$("job-title").value,$("job-description").value);toast(r.ok?"Job added.":r.error);if(r.ok){$("job-title").value="";$("job-description").value="";refreshTasks();}}catch(e){toast(e.message);}});
+  $("save-note").addEventListener("click",async()=>{try{const r=await call("take_note",$("note-input").value);$("notes-output").textContent=r.ok?"Note saved.":r.error;if(r.ok)$("note-input").value="";}catch(e){toast(e.message);}});
+  $("read-notes").addEventListener("click",async()=>{try{$("notes-output").textContent=await call("read_notes");}catch(e){toast(e.message);}});
+  $("add-memory").addEventListener("click",async()=>{try{const r=await call("add_memory",$("memory-input").value,"General");toast(r.ok?"Memory saved.":r.error);if(r.ok){$("memory-input").value="";refreshMemories();}}catch(e){toast(e.message);}});
+  $("memory-search").addEventListener("input",()=>refreshMemories($("memory-search").value));
+  $("run-workspace").addEventListener("click",async()=>{try{const r=await call("run_workspace_command",$("workspace-command").value);$("workspace-output").textContent=r.ok?r.result:r.error;}catch(e){toast(e.message);}});
+  $("clear-conversation").addEventListener("click",async()=>{if(confirm("Clear the current conversation only?")){try{await call("clear_conversation");showView("command");}catch(e){toast(e.message);}}});
+  $("refresh-state").addEventListener("click",refreshState);
+  $("save-model").addEventListener("click",async()=>{try{const r=await call("set_model",$("model-select").value,Number($("context-select").value));$("model-status").textContent=r.ok?"Saved "+r.model+" with "+r.num_ctx+" context.":r.error;if(r.ok){$("hero-model").textContent=r.model;$("settings-model").textContent=r.model;}}catch(e){toast(e.message);}});
+  $("theme-select").addEventListener("change",async()=>{try{const r=await call("set_theme",$("theme-select").value);if(r.ok)document.documentElement.dataset.theme=r.theme;else toast(r.error);}catch(e){toast(e.message);}});
+  $("complete-setup").addEventListener("click",async()=>{try{const d=state.data||{};const r=await call("save_setup",d.model||$("model-select").value,Number(d.num_ctx||$("context-select").value),$("theme-select").value,$("profile-select").value,$("voice-toggle").classList.contains("on"));toast(r.ok?"Setup marked complete.":r.error);if(r.ok)$("setup-state").textContent="Complete";}catch(e){toast(e.message);}});
+  $("admin-submit").addEventListener("click",async()=>{try{const password=$("admin-password").value;const status=await call("get_admin_status");let r;if(status.configured)r=await call("unlock_admin",password);else r=await call("setup_admin_password",password,$("admin-confirm").value);$("admin-status").textContent=r.ok?"Owner access granted.":r.error||"Authentication failed.";if(r.ok){$("admin-password").value="";$("admin-confirm").value="";refreshAdmin();}}catch(e){toast(e.message);}});
+  $("admin-lock").addEventListener("click",async()=>{try{await call("lock_admin");refreshAdmin();toast("Owner session locked.");}catch(e){toast(e.message);}});
+  $("clock").textContent="--:--:--";
+  function tick(){const now=new Date();$("clock").textContent=now.toLocaleTimeString([], {hour12:false});}
+  tick();setInterval(tick,1000);
+  window.addEventListener("pywebviewready",async()=>{
+    state.apiReady=true;
+    await refreshState();
+    await refreshTasks();
+    setInterval(refreshTelemetry,6000);
+    setInterval(refreshTasks,30000);
+  });
+})();
+</script>
+</body>
+</html>
