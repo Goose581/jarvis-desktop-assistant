@@ -747,6 +747,27 @@ class SettingsTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     jarvis.save_settings(num_ctx=True)
 
+    def test_ui_scale_defaults_and_persists(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "settings.json"
+            with patch.object(jarvis, "settings_path", return_value=path):
+                self.assertEqual(jarvis.load_settings()["ui_scale_percent"], 100)
+                jarvis.save_settings(ui_scale_percent=125)
+                self.assertEqual(jarvis.load_settings()["ui_scale_percent"], 125)
+
+    def test_ui_scale_setting_rejects_out_of_range_and_non_integer_values(self):
+        for value in (74, 201, True, 100.5, "125"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    jarvis.save_settings(ui_scale_percent=value)
+
+    def test_invalid_ui_scale_in_settings_file_uses_default(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "settings.json"
+            path.write_text(json.dumps({"ui_scale_percent": 201}), encoding="utf-8")
+            with patch.object(jarvis, "settings_path", return_value=path):
+                self.assertEqual(jarvis.load_settings()["ui_scale_percent"], 100)
+
     def test_save_settings_rejects_unknown_or_invalid_preferences(self):
         with self.assertRaises(ValueError):
             jarvis.save_settings(arbitrary_option="not allowed")
