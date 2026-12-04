@@ -114,11 +114,20 @@ The desktop interface now supports six switchable palettes (Midnight Blue, Arcti
 - Interactive stopwatch and scheduled reminder notifications.
 - Local date/time, converters, text utilities, developer helpers, tasks, bookmarks and snippets in `jarvis_workspace.py`.
 
+
+## Draft v1.9.0 development
+
+The current GUI redesign branch adds a three-panel command interface with left-side navigation, a central Ollama chat workspace and a right-side panel showing real Windows telemetry. The Knowledge Base includes a **Memory Vault**: save only the facts and preferences you choose, organise them by category, pin important items, search, edit or delete them. Pinned notes and notes relevant to a prompt can be supplied to the local model for that request. Memory context is temporary and is not copied into saved conversation history; all vault data remains in the per-user J.A.R.V.I.S. data folder.
+
+The redesigned interface and Memory Vault are in an open draft pull request and are not part of a published release yet.
+
+
 ## Repository contents
 
 - `JARVIS.py` — assistant logic, deterministic routing, calculator, tools and Ollama connection.
 - `JARVIS_GUI.py` — desktop interface and searchable Workspace command centre.
 - `jarvis_workspace.py` — 30 offline-first feature utilities and bounded persistent stores.
+- `jarvis_memory.py` — bounded, user-controlled local Memory Vault with relevance-based context retrieval.
 - `jarvis_model_manager.py` — Ollama model listing, streamed downloads, activation and deletion.
 - `jarvis_spotify.py` — Spotify playback/search and Spotify-only Windows audio-session volume controls.
 - `launcher.py` — GitHub Releases updater and application launcher.
