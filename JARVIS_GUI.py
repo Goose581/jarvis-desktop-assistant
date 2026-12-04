@@ -202,6 +202,12 @@ _BASE_COLOR_TO_ROLE = {
     "#69B6FF": "TILE_BLUE_FG", "#6F93AC": "SUBTLE", "#72EFE3": "ACCENT_HOVER",
     "#73F3E7": "ACCENT_HOVER", "#87C7F6": "TILE_LAVENDER_FG", "#8ACBFF": "USER_AVATAR_FG",
     "#8BC8F3": "PROCESSING_FG", "#A9C7DC": "HERO_MUTED", "#B8E1FF": "USER_TEXT",
+    # New glass-tech shell surfaces map back to semantic roles for live theme switching.
+    "#050F1D": "BG", "#071525": "BG", "#08192A": "SIDEBAR",
+    "#0B2034": "HERO", "#0C2439": "COMPOSER", "#0B2032": "USER_BUBBLE",
+    "#091D2D": "ASSISTANT_BUBBLE", "#10283D": "PANEL_LIGHT",
+    "#173B54": "PANEL_LIGHT", "#18374B": "DIVIDER", "#1B5267": "COMPOSER_BORDER",
+    "#1A5267": "HERO_BORDER", "#16435B": "QUICK_HOVER", "#28648A": "USER_EDGE",
 }
 
 
