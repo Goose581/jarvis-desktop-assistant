@@ -964,6 +964,14 @@ class JarvisApp:
                 return
         update_clock()
 
+        def maybe_launch_setup() -> None:
+            try:
+                if not self.closing and self.root.winfo_exists() and not self.setup_store.completed():
+                    self.open_smart_setup_wizard()
+            except tk.TclError:
+                return
+        self.root.after(900, maybe_launch_setup)
+
     def _show_view(self, view_name: str) -> None:
         """Switch navigation pages without discarding the live conversation."""
         if view_name == "admin":
@@ -4001,10 +4009,19 @@ class JarvisApp:
             except (ValueError, OSError) as error:
                 messagebox.showerror("Setup could not be saved", str(error), parent=window)
 
+        def skip_setup() -> None:
+            try:
+                self.setup_store.mark_completed()
+                window.destroy()
+            except OSError as error:
+                messagebox.showerror("Setup preference could not be saved", str(error), parent=window)
+
         actions = tk.Frame(window, bg=BG)
         actions.pack(fill="x", padx=20, pady=(8, 18))
         tk.Button(actions, text="Save setup", command=save, bg=ACCENT, fg="#06202C",
                   relief="flat", padx=15, pady=8).pack(side="right")
+        tk.Button(actions, text="Skip setup", command=skip_setup, bg=PANEL_LIGHT, fg=TEXT,
+                  relief="flat", padx=15, pady=8).pack(side="right", padx=7)
         tk.Button(actions, text="Close", command=window.destroy, bg=PANEL_LIGHT, fg=TEXT,
                   relief="flat", padx=15, pady=8).pack(side="right", padx=7)
         self._apply_theme_tree(window, THEMES[self.theme_name])
