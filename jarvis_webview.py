@@ -124,9 +124,10 @@ class JarvisWebViewBridge:
         except Exception as error:
             assistant.log_error("Could not save WebView2 voice preferences during shutdown.", error)
         try:
+            assistant.cancel_timers()
             assistant.stop_timer_sound()
         except Exception as error:
-            assistant.log_error("Could not stop timer audio during WebView2 shutdown.", error)
+            assistant.log_error("Could not stop timer activity during WebView2 shutdown.", error)
 
     def _emit(self, event_name: str, payload: dict[str, Any]) -> None:
         with self._lock:
@@ -280,6 +281,8 @@ class JarvisWebViewBridge:
                 self._save_conversation_locked()
             with self._request_lock:
                 self._busy = False
+                if self._request_lock.locked():
+                    self._request_lock.release()
             self._emit("request_state", {"busy": False})
 
     def get_state(self) -> dict[str, Any]:
@@ -432,8 +435,9 @@ class JarvisWebViewBridge:
             if isinstance(seconds, bool):
                 raise ValueError("Enter a timer duration in seconds.")
             result = assistant.set_timer(float(seconds), _safe_text(label, 60, "Timer label"))
+            failed = result.startswith(("Please ", "I couldn't", "You already have"))
             self._emit("activity", {"text": result})
-            return {"ok": True, "message": result, "active_timers": assistant.get_active_timer_count()}
+            return {"ok": not failed, "message": result, "error": result if failed else None, "active_timers": assistant.get_active_timer_count()}
         except (ValueError, TypeError) as error:
             return {"ok": False, "error": str(error)}
 
@@ -596,10 +600,15 @@ class JarvisWebViewBridge:
 
     def save_setup(self, model: str, context_size: int, theme: str, profile: str, voice_enabled: bool) -> dict[str, Any]:
         try:
-            self.set_model(model, int(context_size))
-            self.set_theme(theme)
-            self.set_profile(profile)
-            self.set_voice_enabled(voice_enabled)
+            operations = (
+                self.set_model(model, int(context_size)),
+                self.set_theme(theme),
+                self.set_profile(profile),
+                self.set_voice_enabled(voice_enabled),
+            )
+            failure = next((item for item in operations if not item.get("ok")), None)
+            if failure:
+                raise ValueError(str(failure.get("error") or "One or more setup preferences could not be saved."))
             self.setup_store.mark_completed()
             return {"ok": True}
         except (ValueError, TypeError, OSError) as error:
