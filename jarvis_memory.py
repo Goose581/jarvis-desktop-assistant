@@ -35,6 +35,25 @@ def _tokens(value: str) -> set[str]:
     return set(re.findall(r"[\w'-]{2,}", str(value).casefold()))
 
 
+def parse_remember_command(value: str) -> str | None:
+    """Extract content only from an explicit 'remember that …' request."""
+    match = re.fullmatch(r"(?:please\s+)?remember(?:\s+that)?\s+(.+)", str(value).strip(), re.I | re.S)
+    return match.group(1).strip() if match else None
+
+
+def is_recall_request(value: str) -> bool:
+    """Recognise a few unambiguous requests to review saved memories."""
+    cleaned = re.sub(r"[.!?]+$", "", str(value).strip().casefold())
+    return cleaned in {
+        "what do you remember",
+        "what do you remember about me",
+        "what have you remembered about me",
+        "what have i asked you to remember",
+        "list my saved memories",
+        "show my saved memories",
+    }
+
+
 class MemoryVault:
     """A bounded JSON memory vault containing only user-approved notes."""
 
