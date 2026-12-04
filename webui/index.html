@@ -107,8 +107,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .chip:hover{background:rgba(56,189,248,.15);border-color:var(--line2);transform:translateY(-1px)}
 .composer{display:flex;gap:9px;align-items:center;padding:8px;border-radius:18px;border:1px solid rgba(56,189,248,.25);background:var(--panel);box-shadow:0 0 0 1px rgba(37,99,235,.04),0 0 26px rgba(0,216,255,.06);transition:.2s}
 .composer:focus-within{border-color:rgba(0,216,255,.65);box-shadow:0 0 25px rgba(0,216,255,.12)}
-.composer input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--text);padding:11px 5px;font-size:12px}
-.composer input::placeholder{color:var(--muted2)}
+.composer input,.composer textarea{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--text);padding:11px 5px;font-size:12px;font-family:inherit;resize:none;line-height:1.45;max-height:124px;overflow-y:auto}
+.composer input::placeholder,.composer textarea::placeholder{color:var(--muted2)}
 .send-btn,.primary-btn{border:0;border-radius:12px;background:var(--gradient);color:#041321;padding:11px 16px;font-weight:750;font-size:11px;box-shadow:0 8px 22px rgba(0,216,255,.12);transition:.18s}
 .send-btn:hover,.primary-btn:hover{filter:brightness(1.1);transform:translateY(-1px)}
 .send-btn:disabled{opacity:.45;cursor:wait;transform:none}
@@ -229,6 +229,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
         <button class="icon-btn" id="open-palette" title="Command palette · Ctrl+K">⌕</button>
         <button class="icon-btn" id="focus-mode" title="Focus mode">◱</button>
         <button class="icon-btn" id="toggle-telemetry" title="Show / hide telemetry rail">▤</button>
+        <button class="icon-btn" id="toggle-voice-top" title="Toggle spoken responses" aria-pressed="true">Voice</button>
         <button class="icon-btn" id="cursor-shortcut" title="Cursor Companion · Ctrl+Shift+Space">✧</button>
         <button class="icon-btn" id="reset-chat" title="Clear conversation">↺</button>
       </div>
@@ -251,11 +252,14 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
         <div class="composer-inner">
           <div class="quick-chips">
             <button class="chip" data-prompt="Run a system health check">⌁ System health</button>
+            <button class="chip" data-prompt="calculate 12 + 2">∑ Calculator</button>
+            <button class="chip" data-prompt="search the web for ">⌕ Web search</button>
             <button class="chip" data-prompt="What time is it?">◷ Current time</button>
             <button class="chip" data-prompt="Summarise my notes">▤ Summarise notes</button>
             <button class="chip" data-prompt="Show my active timers and reminders">⏱ Timers & reminders</button>
+            <button class="chip" id="quick-spotify">♫ Spotify</button>
           </div>
-          <form class="composer" id="command-form"><button type="button" class="icon-btn" id="attach-note" title="Save a note">＋</button><input id="command-input" autocomplete="off" maxlength="12000" placeholder="Enter a directive or ask J.A.R.V.I.S.…" aria-label="Message J.A.R.V.I.S."><button class="send-btn" id="send-btn" type="submit">Execute&nbsp; ↗</button></form>
+          <form class="composer" id="command-form"><button type="button" class="icon-btn" id="attach-note" title="Quick Notes">＋</button><button type="button" class="icon-btn" id="composer-tools" title="Open Tools & Companion">✧</button><textarea id="command-input" rows="2" autocomplete="off" maxlength="12000" placeholder="Enter a directive or ask J.A.R.V.I.S.…" aria-label="Message J.A.R.V.I.S."></textarea><button class="send-btn" id="send-btn" type="submit">Execute&nbsp; ↗</button></form>
           <div class="status-text" id="request-status" aria-live="polite"></div>
         </div>
       </div>
@@ -341,7 +345,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   </main>
 
   <aside class="telemetry glass">
-    <div class="section-title"><span>◉ System telemetry</span><span class="dot" style="color:var(--green)"></span></div>
+    <div class="section-title"><span>◉ System telemetry</span><span style="display:flex;align-items:center;gap:8px"><button class="icon-btn" id="refresh-telemetry" title="Refresh readings">↻</button><span class="dot" style="color:var(--green)"></span></span></div>
     <div class="telemetry-card">
       <div class="metric-line"><span>CPU CLUSTER</span><strong id="side-cpu">—</strong></div><div class="meter"><span id="side-cpu-meter"></span></div>
       <div class="metric-line"><span>MEMORY</span><strong id="side-memory">—</strong></div><div class="meter"><span id="side-memory-meter"></span></div>
@@ -395,7 +399,10 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     if(name==="tools")refreshTools();
     if(name==="diagnostics"){refreshModelManager();refreshDiagnostics();}
     if(name==="settings")applyDisplaySettings();
-    if(name==="admin")refreshAdmin();
+    if(name==="admin"){
+      refreshAdmin();
+      if(!state.adminRefreshTimer)state.adminRefreshTimer=setInterval(()=>{if($("view-admin").classList.contains("active"))refreshAdmin();},15000);
+    }
   }
   function appendMessage(role,message,timeLabel){
     const wrapper=document.createElement("div");wrapper.className="message"+(role==="user"?" user":"");
@@ -465,6 +472,9 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     $("module-ollama").textContent=data.online?"CONNECTED":"OFFLINE";
     $("theme-select").value=data.theme||"midnight";document.documentElement.dataset.theme=data.theme||"midnight";
     $("voice-toggle").classList.toggle("on",!!data.voice_enabled);$("voice-toggle").setAttribute("aria-checked",String(!!data.voice_enabled));
+    $("toggle-voice-top").textContent=data.voice_enabled?"Voice ON":"Voice OFF";
+    $("toggle-voice-top").setAttribute("aria-pressed",String(!!data.voice_enabled));
+    $("toggle-voice-top").style.color=data.voice_enabled?"var(--cyan)":"var(--muted)";
     $("voice-state").textContent=data.voice_enabled?"ENABLED":"DISABLED";
     $("voice-rate").value=data.voice_rate||205;$("rate-label").textContent=data.voice_rate||205;
     fillSelect("voice-select",data.voices||[],"id","name",data.voice_id);
@@ -589,7 +599,10 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   }
   async function refreshAdmin(){
     try{
-      const status=await call("get_admin_status");$("admin-dashboard").classList.toggle("hidden",!status.unlocked);$("admin-gate").classList.toggle("hidden",!!status.unlocked);
+      const status=await call("get_admin_status");
+      const wasUnlocked=!!state.adminWasUnlocked;
+      state.adminWasUnlocked=!!status.unlocked;
+      if(wasUnlocked&&!status.unlocked)setStatus("admin-status","Your 15-minute admin session has expired. Unlock again.");$("admin-dashboard").classList.toggle("hidden",!status.unlocked);$("admin-gate").classList.toggle("hidden",!!status.unlocked);
       $("admin-gate-title").textContent=status.configured?"Owner authentication":"Create owner password";
       $("admin-gate-description").textContent=status.configured?"Unlock the local owner dashboard.":"Set a local password of at least 12 characters.";
       $("admin-confirm-wrap").classList.toggle("hidden",status.configured);
@@ -987,7 +1000,10 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
       if(!rows.length)$("workspace-list").append(make("div","subtle","No tools match your search."));
       rows.forEach(item=>{
         const row=make("div","workspace-tool-row");const info=make("div");info.append(make("strong","",item.title),make("small","",item.category+" · "+item.description));
-        row.append(info,actionButton("Use example",()=>{showView("command");sendMessage(item.command||item.title);}));
+        const actions=make("div","modal-actions");
+        actions.append(actionButton(item.id==="stopwatch"?"Open stopwatch":"Use example",()=>{if(item.id==="stopwatch")showView("tasks");else{showView("command");sendMessage(item.command||item.title);}}));
+        if(item.command)actions.append(actionButton("Copy command",async()=>{const result=await call("copy_to_clipboard",item.command);toast(result.ok?"Workspace command copied.":result.error);}));
+        row.append(info,actions);
         $("workspace-list").append(row);
       });
       setStatus("workspace-output",rows.length+" matching tools.");
@@ -1091,6 +1107,10 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     const d=state.data||{};$("window-size").value=String(d.window_geometry||"1360x860").split("+")[0];$("scale-select").value=String(d.ui_scale_percent||100);
   }
   $("open-palette").addEventListener("click",openPalette);$("open-palette-tools").addEventListener("click",openPalette);
+  $("quick-spotify").addEventListener("click",openSpotifyControls);
+  $("composer-tools").addEventListener("click",()=>showView("tools"));
+  $("refresh-telemetry").addEventListener("click",refreshTelemetry);
+  $("toggle-voice-top").addEventListener("click",async()=>{const enabled=!($("toggle-voice-top").getAttribute("aria-pressed")==="true");const result=await call("set_voice_enabled",enabled);if(result.ok){$("toggle-voice-top").setAttribute("aria-pressed",String(enabled));$("toggle-voice-top").textContent=enabled?"Voice ON":"Voice OFF";$('voice-toggle').classList.toggle("on",enabled);$('voice-toggle').setAttribute("aria-checked",String(enabled));$('voice-state').textContent=enabled?"ENABLED":"DISABLED";}else toast(result.error);});
   $("open-reply-writer").addEventListener("click",()=>{showView("knowledge");$("reply-source").focus();});
   $("focus-mode").addEventListener("click",toggleFocusMode);
   $("toggle-telemetry").addEventListener("click",()=>{document.body.classList.toggle("telemetry-hidden");$("toggle-telemetry").textContent=document.body.classList.contains("telemetry-hidden")?"▣":"▤";});
