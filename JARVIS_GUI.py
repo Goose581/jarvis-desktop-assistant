@@ -4504,7 +4504,22 @@ def _enable_windows_dpi_awareness() -> None:
 
 
 def main() -> None:
+    """Prefer the modern WebView2 shell and retain Tkinter as a recovery path."""
     _enable_windows_dpi_awareness()
+
+    # Set JARVIS_USE_CLASSIC_UI=1 to launch the legacy interface for diagnosis.
+    use_classic_ui = os.environ.get("JARVIS_USE_CLASSIC_UI", "").strip() == "1"
+    if not use_classic_ui:
+        try:
+            import jarvis_webview
+            jarvis_webview.main()
+            return
+        except Exception as error:
+            assistant.log_error(
+                "The WebView2 desktop interface could not start; falling back to the classic Tk interface.",
+                error,
+            )
+
     try:
         root = tk.Tk()
         JarvisApp(root)
@@ -4514,8 +4529,8 @@ def main() -> None:
         try:
             messagebox.showerror(
                 "J.A.R.V.I.S. could not start",
-                "The desktop app encountered a startup error.\n\n"
-                f"Details were saved to:\n{assistant.user_data_dir() / 'jarvis.log'}\n\n{error}",
+                "The desktop app encountered a startup error.\\n\\n"
+                f"Details were saved to:\\n{assistant.user_data_dir() / 'jarvis.log'}\\n\\n{error}",
             )
         except Exception:
             pass
