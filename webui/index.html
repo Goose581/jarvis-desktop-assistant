@@ -973,11 +973,11 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     volumeActions.append(actionButton("Set volume",async()=>{const r=await call("spotify_action","set_volume","",Number(range.value));status.textContent=r.result||r.error;refreshVolume();}));
     volumeActions.append(actionButton("Mute / Unmute",async()=>{const s=await call("get_spotify_volume_state");const r=await call("spotify_action",s.state&&s.state.muted?"unmute":"mute");status.textContent=r.result||r.error;refreshVolume();}));
     content.append(volumeActions);
-    async function refreshNowPlaying(){const r=await call("get_spotify_now_playing");const t=r.track||{};if(t.available){trackTitle.textContent=t.title||"Unknown track";trackArtist.textContent=(t.artist||"Unknown artist")+" · "+(t.status||"Unknown");trackAlbum.textContent=t.album||"";}else{trackTitle.textContent="Nothing playing";trackArtist.textContent=t.error||"Start playback in Spotify to show track details.";trackAlbum.textContent="";}}
+    let nowPlayingBusy=false;async function refreshNowPlaying(){if(nowPlayingBusy)return;nowPlayingBusy=true;try{const r=await call("get_spotify_now_playing");const t=r.track||{};if(t.available){trackTitle.textContent=t.title||"Unknown track";trackArtist.textContent=(t.artist||"Unknown artist")+" · "+(t.status||"Unknown");trackAlbum.textContent=t.album||"";}else{trackTitle.textContent="Nothing playing";trackArtist.textContent=t.error||"Start playback in Spotify to show track details.";trackAlbum.textContent="";}}finally{nowPlayingBusy=false;}}
     async function refreshVolume(){const r=await call("get_spotify_volume_state");if(r.ok&&r.state){range.value=String(r.state.volume);readout.textContent="Spotify volume "+r.state.volume+"% · "+(r.state.muted?"Muted":"Unmuted");}else readout.textContent="Start playback in Spotify to read its app volume.";}
     range.addEventListener("change",async()=>{const r=await call("spotify_action","set_volume","",Number(range.value));status.textContent=r.result||r.error;refreshVolume();});
     await Promise.all([refreshVolume(),refreshNowPlaying()]);
-    state.spotifyVolumeTimer=setInterval(()=>{if(!$("app-modal").classList.contains("hidden")){refreshVolume();refreshNowPlaying();}},2500);
+    state.spotifyVolumeTimer=setInterval(()=>{if(!$("app-modal").classList.contains("hidden")){refreshVolume();refreshNowPlaying();}},5000);
   }
   async function openJobCentre(){
     const content=modal("Agent Job Centre","Manage the local job queue. Jobs require your review and approval and do not execute unattended.");
