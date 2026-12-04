@@ -989,8 +989,8 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     await refreshJobs();
   }
   function openVisualCrop(data){
-    state.visualCrop={data,width:data.width,height:data.height,start:null,rect:null};
     const content=modal("Visual Explain — Select Region","Drag a box over the part of your screen you want explained. Only this chosen crop is sent to your local vision-capable Ollama model.");
+    state.visualCrop={data,width:data.width,height:data.height,start:null,rect:null};
     const stage=make("div");stage.id="visual-crop-stage";
     const img=make("img");img.id="visual-crop-image";img.src=data.data_url;img.alt="One-time desktop capture";
     const canvas=make("canvas");canvas.id="visual-crop-canvas";canvas.width=data.width;canvas.height=data.height;
