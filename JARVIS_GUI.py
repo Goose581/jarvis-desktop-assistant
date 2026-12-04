@@ -210,6 +210,8 @@ _BASE_COLOR_TO_ROLE = {
     "#1A5267": "HERO_BORDER", "#16435B": "QUICK_HOVER", "#28648A": "USER_EDGE",
     "#04202A": "INK", "#75F1E6": "ACCENT_HOVER", "#65B9FF": "BLUE",
     "#D7EDFF": "USER_TEXT", "#9AB7CB": "HERO_MUTED", "#7897AD": "SUBTLE",
+    "#0D263A": "PANEL", "#B8D6E8": "USER_TEXT", "#15516A": "BLUE_DARK",
+    "#0A1F32": "BG", "#0B2639": "SIDEBAR_BORDER",
 }
 
 
@@ -574,13 +576,28 @@ class JarvisApp:
 
         navigation = tk.Frame(header, bg="#071525")
         navigation.grid(row=0, column=1, sticky="w", padx=(0, 10))
-        self._topnav_button(navigation, "Command Centre", lambda: self.input.focus_set(), active=True)
-        self._topnav_button(navigation, "Workspace", self.open_workspace)
-        self._topnav_button(navigation, "Notes", self.open_notes_manager)
-        self._topnav_button(navigation, "Reminders", self.open_reminders_manager)
-        self._topnav_button(navigation, "History", self.open_conversation_history)
-        self._topnav_button(navigation, "Models", self.open_model_manager)
-        self._topnav_button(navigation, "Settings", self.open_settings)
+        self.topnav_buttons = [
+            self._topnav_button(navigation, "Command Centre", lambda: self.input.focus_set(), active=True),
+            self._topnav_button(navigation, "Workspace", self.open_workspace),
+            self._topnav_button(navigation, "Notes", self.open_notes_manager),
+            self._topnav_button(navigation, "Reminders", self.open_reminders_manager),
+            self._topnav_button(navigation, "History", self.open_conversation_history),
+            self._topnav_button(navigation, "Models", self.open_model_manager),
+            self._topnav_button(navigation, "Settings", self.open_settings),
+        ]
+        self.topnav_menu = tk.Menu(self.root, tearoff=False, bg="#10283D", fg=TEXT,
+                                   activebackground="#16435B", activeforeground=ACCENT)
+        self.topnav_menu.add_command(label="Quick Notes", command=self.open_notes_manager)
+        self.topnav_menu.add_command(label="Reminders", command=self.open_reminders_manager)
+        self.topnav_menu.add_command(label="Conversation history", command=self.open_conversation_history)
+        self.topnav_menu.add_command(label="AI model manager", command=self.open_model_manager)
+        self.topnav_menu.add_command(label="Assistant settings", command=self.open_settings)
+        self.nav_more_button = tk.Menubutton(navigation, text="More  ⋯", menu=self.topnav_menu,
+            bg="#071525", fg=ACCENT, activebackground="#173B54", activeforeground=TEXT,
+            relief="flat", bd=0, font=("Segoe UI", 8, "bold"), padx=9, pady=9,
+            cursor="hand2", highlightthickness=0)
+        self.nav_more_button.pack(side="left")
+        self.nav_more_button.pack_forget()
 
         controls = tk.Frame(header, bg="#071525")
         controls.grid(row=0, column=2, sticky="e", padx=(0, 16))
@@ -774,6 +791,17 @@ class JarvisApp:
             return
         try:
             width = self.root.winfo_width()
+            compact_nav = width < 1240
+            if compact_nav:
+                for button in self.topnav_buttons[2:]:
+                    button.pack_forget()
+                if not self.nav_more_button.winfo_manager():
+                    self.nav_more_button.pack(side="left")
+            else:
+                self.nav_more_button.pack_forget()
+                for button in self.topnav_buttons:
+                    if not button.winfo_manager():
+                        button.pack(side="left", padx=(0, 2))
             compact_toolbar = self.focus_mode or width < 1180
             if compact_toolbar:
                 for button in self.compact_chat_buttons:
