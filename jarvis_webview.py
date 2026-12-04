@@ -279,10 +279,11 @@ class JarvisWebViewBridge:
             with self._lock:
                 self.history = working[-(MAX_HISTORY_MESSAGES + 1):]
                 self._save_conversation_locked()
-            with self._request_lock:
-                self._busy = False
-                if self._request_lock.locked():
-                    self._request_lock.release()
+            self._busy = False
+            try:
+                self._request_lock.release()
+            except RuntimeError:
+                pass
             self._emit("request_state", {"busy": False})
 
     def get_state(self) -> dict[str, Any]:
