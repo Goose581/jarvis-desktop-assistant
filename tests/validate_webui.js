@@ -29,6 +29,11 @@ const functionNames = [...scripts[0][1].matchAll(/^  (?:async )?function ([A-Za-
 const duplicateFunctions = [...new Set(functionNames.filter((name, index) => functionNames.indexOf(name) !== index))];
 assert.deepEqual(duplicateFunctions, [], "Top-level UI helper functions must not be defined more than once.");
 
+const startupHandler = scripts[0][1].match(/window\\.addEventListener\\(["']pywebviewready["'][\\s\\S]*?\\n  \\}\\);/);
+assert.ok(startupHandler, "The WebView2 startup handler must exist.");
+assert.doesNotMatch(startupHandler[0], /refreshVoices\\s*\\(/, "Windows speech voice discovery must not run during initial startup.");
+assert.match(scripts[0][1], /if\\(name===["']voice["']\\)refreshVoices\\(\\)/, "Voice Studio must discover voices when opened.");
+
 assert.match(html, /<meta http-equiv="Content-Security-Policy"/i);
 assert.doesNotMatch(html, /https?:\/\/(?:cdn\.tailwindcss\.com|fonts\.googleapis\.com|unpkg\.com)/i);
 assert.match(html, /backdrop-filter\s*:\s*blur/i);
