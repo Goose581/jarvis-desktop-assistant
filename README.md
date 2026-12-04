@@ -110,7 +110,7 @@ The desktop interface now supports six switchable palettes (Midnight Blue, Arcti
 - Resilient Ollama local connection discovery through localhost/IPv4/IPv6 and proxy bypass for loopback.
 - Custom midnight-blue and turquoise Command Centre GUI, settings, voice switch, conversation export, copy support and updater.
 - Six selectable app-wide themes with live preview and persistent preference.
-- Searchable Workspace command centre with 30 built-in features, category filters, one-click examples and Ctrl+K command palette.
+- Searchable Workspace command centre with 45 built-in features, category filters, one-click examples and Ctrl+K command palette.
 - Interactive stopwatch and scheduled reminder notifications.
 - Local date/time, converters, text utilities, developer helpers, tasks, bookmarks and snippets in `jarvis_workspace.py`.
 
@@ -126,7 +126,7 @@ The redesigned interface and Memory Vault are in an open draft pull request and 
 
 - `JARVIS.py` — assistant logic, deterministic routing, calculator, tools and Ollama connection.
 - `JARVIS_GUI.py` — desktop interface and searchable Workspace command centre.
-- `jarvis_workspace.py` — 30 offline-first feature utilities and bounded persistent stores.
+- `jarvis_workspace.py` — 45 offline-first Workspace utilities and bounded persistent stores.
 - `jarvis_memory.py` — bounded, user-controlled local Memory Vault with relevance-based context retrieval.
 - `jarvis_model_manager.py` — Ollama model listing, streamed downloads, activation and deletion.
 - `jarvis_spotify.py` — Spotify playback/search and Spotify-only Windows audio-session volume controls.
@@ -166,9 +166,9 @@ Generated files:
 - `dist\JARVIS-Windows.zip.sha256` — package checksum.
 - `output\JARVIS-Setup.exe` — single first-time installer containing J.A.R.V.I.S. and the verified Ollama runtime. Model weights are downloaded later from AI Model Manager.
 
-## Workspace features in v1.7.0
+## Workspace features
 
-Open **Explore Workspace** in the sidebar or press **Ctrl+K**. Search by tool name, category or keyword, filter by category, then launch an example directly in chat or copy its command. The 30 built-in features are:
+Open **Explore Workspace** in the sidebar or press **Ctrl+K**. Search by tool name, category or keyword, filter by category, then launch an example directly in chat or copy its command. The original 30 built-in features are:
 
 1. World clock for IANA timezones.
 2. Timezone converter.
@@ -200,6 +200,21 @@ Open **Explore Workspace** in the sidebar or press **Ctrl+K**. Search by tool na
 28. HEX/RGB/HSL colour converter.
 29. Line-by-line text comparison.
 30. Integer base converter (bases 2–36).
+31. Personal Profile (editable local context: name, timezone, role, priorities and preferences).
+32. Goals & Milestones (target dates, priorities and progress percentages).
+33. Daily Brief (today's tasks, reminders, appointments, goals and unsorted captures).
+34. Quick Capture Inbox (save ideas, notes, tasks and links for later review).
+35. Project Spaces (named projects with descriptions).
+36. Appointment Planner (save events locally and export a standard .ics calendar file).
+37. Meeting Agenda Builder (store ordered topics for upcoming meetings).
+38. Weekly Review (summarise completed tasks, open work, goals and inbox items).
+39. Routine Builder (reusable routines with individually checked steps).
+40. Activity Journal (searchable local text entries).
+41. Decision Log (record project decisions and their rationale).
+42. Reading Queue (save web articles and documentation for later).
+43. Document Library (explicitly add folders; no whole-drive indexing).
+44. Local File Search (read-only search across TXT, Markdown, CSV, JSON and LOG files in selected folders).
+45. Read a Local File (explicitly supply one text-file path to bring its contents into the chat).
 
 The tools are grouped into Time & dates, Calculators, Text & data, Developer tools, Fun & focus, Productivity, Personal library and System. Tasks, reminders, bookmarks and snippets are stored locally under `%LOCALAPPDATA%\JARVIS` (or the per-user application data fallback). Password generation uses Python's cryptographically secure `secrets` API; generated passwords are not saved by J.A.R.V.I.S.
 
