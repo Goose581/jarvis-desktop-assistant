@@ -108,6 +108,7 @@ class JarvisWebViewBridge:
         self._model_pull_busy = False
         self.cursor_window = None
         self.cursor_on_top = True
+        self._cursor_visible = False
         self.admin_auth = companion.AdminAuth(data / "admin_auth.json")
         self._restore_latest_conversation()
         assistant.ui_message_callback = self._on_assistant_message
@@ -148,6 +149,7 @@ class JarvisWebViewBridge:
             if self.cursor_window is not None:
                 self.cursor_window.destroy()
                 self.cursor_window = None
+                self._cursor_visible = False
         except Exception as error:
             assistant.log_error("Could not close the Cursor Companion window.", error)
         self._visual_capture_bytes = None
@@ -874,6 +876,17 @@ class JarvisWebViewBridge:
     def get_model_catalogue(self) -> list[dict[str, str]]:
         return [dict(item) for item in model_manager.MODEL_CATALOGUE]
 
+    def get_installed_model_details(self) -> dict[str, Any]:
+        try:
+            models = model_manager.list_models()
+            for item in models:
+                item["size_label"] = model_manager.format_bytes(item.get("size", 0))
+            return {"ok": True, "models": models}
+        except Exception as error:
+            assistant.log_error("Could not list installed Ollama model details for WebView2.", error)
+            return {"ok": False, "models": [], "error": str(error)[:400]}
+
+
     def pull_model(self, model: str) -> dict[str, Any]:
         try:
             name = model_manager.validate_model_tag(_safe_text(model, 100, "Model name"))
@@ -1181,6 +1194,7 @@ class JarvisWebViewBridge:
                 try:
                     self.cursor_window.show()
                     self.cursor_window.on_top = self.cursor_on_top
+                    self._cursor_visible = True
                     return {"ok": True, "already_open": True}
                 except Exception:
                     self.cursor_window = None
@@ -1197,6 +1211,7 @@ class JarvisWebViewBridge:
                 width=470, height=150, x=x, y=y, min_size=(420, 130),
                 on_top=self.cursor_on_top, background_color="#071124", text_select=True,
             )
+            self._cursor_visible = True
             return {"ok": True, "on_top": self.cursor_on_top}
         except Exception as error:
             assistant.log_error("Could not open the WebView2 Cursor Companion window.", error)
@@ -1205,10 +1220,17 @@ class JarvisWebViewBridge:
     def toggle_cursor_companion(self) -> dict[str, Any]:
         if self.cursor_window is not None:
             try:
-                self.cursor_window.hide()
-                return {"ok": True, "visible": False}
+                if self._cursor_visible:
+                    self.cursor_window.hide()
+                    self._cursor_visible = False
+                    return {"ok": True, "visible": False}
+                self.cursor_window.show()
+                self.cursor_window.on_top = self.cursor_on_top
+                self._cursor_visible = True
+                return {"ok": True, "visible": True}
             except Exception:
                 self.cursor_window = None
+                self._cursor_visible = False
         result = self.open_cursor_companion()
         if result.get("ok"):
             result["visible"] = True
@@ -1229,6 +1251,7 @@ class JarvisWebViewBridge:
         try:
             if self.cursor_window is not None:
                 self.cursor_window.hide()
+                self._cursor_visible = False
             return {"ok": True}
         except Exception as error:
             return {"ok": False, "error": str(error)}
