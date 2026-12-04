@@ -304,7 +304,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
       </div>
       <div class="grid" style="margin-top:14px">
         <div class="card"><h3>Ollama connection</h3><div class="kpi" id="diag-ollama">CHECKING</div><div class="subtle" id="ollama-detail">Reading local Ollama status…</div><button class="action-btn" id="refresh-state" style="margin-top:12px">Refresh status</button><div class="form-row" style="margin-top:8px;flex-wrap:wrap"><button class="action-btn" id="copy-diagnostics">Copy diagnostics</button><button class="action-btn" id="open-log">Open log file</button></div><div class="status-text" id="diagnostics-status"></div></div>
-        <div class="card"><h3>Installed local models</h3><label class="field-label" for="model-select">Selected model</label><select class="field" id="model-select"></select><label class="field-label" for="context-select">Context window</label><select class="field" id="context-select"><option>2048</option><option>4096</option><option>8192</option><option>16384</option><option>32768</option></select><button class="action-btn" id="save-model" style="margin-top:12px">Save model settings</button><div class="divider" style="height:1px;background:var(--line);margin:15px 0"></div><label class="field-label" for="catalogue-model">Popular Ollama models</label><select class="field" id="catalogue-model"></select><label class="field-label" for="custom-model">Or enter an exact Ollama model tag</label><input class="field" id="custom-model" maxlength="100" placeholder="e.g. qwen2.5:3b"><div class="form-row" style="margin-top:9px"><button class="action-btn" id="pull-model">Download model</button><button class="action-btn" id="delete-model">Delete selected</button></div><div class="status-text" id="model-progress"></div><div class="status-text" id="model-status"></div></div>
+        <div class="card"><h3>Installed local models</h3><label class="field-label" for="model-select">Selected model</label><select class="field" id="model-select"></select><label class="field-label" for="context-select">Context window</label><select class="field" id="context-select"><option>2048</option><option>4096</option><option>8192</option><option>12288</option><option>16384</option></select><button class="action-btn" id="save-model" style="margin-top:12px">Save model settings</button><div class="divider" style="height:1px;background:var(--line);margin:15px 0"></div><label class="field-label" for="catalogue-model">Popular Ollama models</label><select class="field" id="catalogue-model"></select><label class="field-label" for="custom-model">Or enter an exact Ollama model tag</label><input class="field" id="custom-model" maxlength="100" placeholder="e.g. qwen2.5:3b"><div class="form-row" style="margin-top:9px"><button class="action-btn" id="pull-model">Download model</button><button class="action-btn" id="delete-model">Delete selected</button></div><div class="status-text" id="model-progress"></div><div class="status-text" id="model-status"></div><h4 style="margin:16px 0 8px">Installed model inventory</h4><div class="stack" id="installed-model-list"></div></div>
       </div>
     </section>
 
@@ -499,6 +499,17 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     try{
       const rows=await call("get_model_catalogue");
       fillSelect("catalogue-model",rows.map(row=>({...row,label:row.label+" — "+row.description})),"name","label");
+      const result=await call("get_installed_model_details");
+      $("installed-model-list").replaceChildren();
+      if(!result.ok){$("installed-model-list").append(make("div","subtle",result.error||"Installed models could not be read."));return;}
+      if(!result.models.length)$("installed-model-list").append(make("div","subtle","No installed models were found in Ollama."));
+      result.models.forEach(item=>{
+        const row=make("div","stack-row");const info=make("div");
+        info.append(make("strong","",item.name),make("small","",(item.size_label||"Size unavailable")+" · "+[item.parameter_size,item.quantization].filter(Boolean).join(" · ")));
+        row.append(info,actionButton("Use",async()=>{const r=await call("set_model",item.name,Number($("context-select").value));setStatus("model-status",r.ok?"Active model: "+r.model:r.error);if(r.ok)refreshState();}));
+        if(item.name!==((state.data||{}).model||""))row.append(actionButton("Delete",async()=>{if(!confirm("Delete "+item.name+" from your local Ollama model store?"))return;const r=await call("delete_model",item.name);setStatus("model-status",r.ok?"Deleted "+item.name:r.error);if(r.ok){refreshState();refreshModelManager();}},"danger-btn"));
+        $("installed-model-list").append(row);
+      });
     }catch(error){$("model-progress").textContent=error.message;}
   }
   async function refreshConversations(){
