@@ -1,3 +1,21 @@
+## v1.9.0 — Companion, automation and owner admin expansion
+
+- **Cursor Companion:** a compact always-on-top prompt bar, toggleable with Ctrl+Shift+Space.
+- **Visual Explain:** explicitly drag-select a screen region and send only that crop to the configured local Ollama model. Requires a vision-capable installed model; there is no background or continuous screen capture.
+- **On-screen Helper:** local UI guidance plus bounded resize and scale controls for the J.A.R.V.I.S. window. Other applications remain guide-only; it does not click or change their controls.
+- **Character Profiles:** five built-in response styles and up to eight custom profiles, selected from Voice & Audio. Active style instructions are temporary and are not added to saved chat history.
+- **Local Voice Studio:** discover installed Windows text-to-speech voices, choose voice and speech rate, then test playback. No paid cloud voice API is used.
+- **Contextual Reply Writer:** create a reply draft with a selected tone and optional context using local Ollama. The user reviews and copies the text; J.A.R.V.I.S. never sends it automatically.
+- **Natural-language reminders:** understand relative phrases such as “Remind me to check the build in 3 hours” and “tomorrow morning”, then save them in the existing local reminder store.
+- **Agent Job Centre:** create queued jobs with separate workspace folders, update progress, submit results for review, and explicitly approve completion. Jobs are tracked, not run unattended.
+- **Mood-based Spotify:** choose a mood and open a matching search in the existing Spotify integration; playback still requires the user to choose content in Spotify.
+- **Smart Setup Wizard:** review local model, context size, theme, character profile and voice preference in one guided setup.
+- **Owner Admin Area:** first-run password setup (minimum 12 characters), salted PBKDF2 password hash, temporary lockout after five failed attempts, 15-minute session, and explicit lock/logout. The dashboard reports build-time source line counts, source files, and recent error-like records from the local application log. It deliberately excludes chat transcripts and Memory Vault contents.
+- **Admin statistics:** Windows builds create and bundle `admin_stats.json` from the source tree so the packaged app can show a reliable source-code count even though Python source files are not shipped in the executable folder. The error count is based on records found in the current/rotated log, not a guarantee that every defect is detected.
+- Added automated tests for profile persistence, reminder parsing, window bounds, selected-image handling, local Ollama generation, voice settings, reply prompts, Spotify moods, job approval, admin password hashing/lockout, statistics, and packaging integration.
+
+The admin password is local to this Windows user-data folder. It is a separate app-level gate, not a Windows account identity check; anyone with access to this Windows account and its files could reset or replace the local settings file. Choose the password during first use and do not share it.
+
 ## v1.9.0 — Glass-tech interface refinement and alarm reliability
 
 - Refined the Command Centre with a distinctive midnight-navy, blue and turquoise visual identity, layered glass-inspired panes, restrained highlights and less box-like navigation and workspace surfaces.
