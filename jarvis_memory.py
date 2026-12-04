@@ -201,11 +201,19 @@ class MemoryVault:
         lines: list[str] = []
         used = 0
         for item in candidates:
-            line = f"- [{item['category']}] {item['content']}"
-            if used + len(line) + 1 > max_chars:
-                continue
+            prefix = f"- [{item['category']}] "
+            remaining = max_chars - used
+            content_budget = remaining - len(prefix)
+            if content_budget <= 0:
+                break
+            content = str(item["content"])
+            if len(content) > content_budget:
+                content = content[:max(0, content_budget - 1)].rstrip() + "…"
+            line = prefix + content
             lines.append(line)
             used += len(line) + 1
+            if used >= max_chars or len(content) < len(str(item["content"])):
+                break
         if not lines:
             return ""
         return (
