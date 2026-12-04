@@ -738,8 +738,20 @@ class JarvisWebViewBridge:
         except (ValueError, RuntimeError, OSError) as error:
             return {"ok": False, "error": str(error)}
 
-    def save_setup(self, model: str, context_size: int, theme: str, profile: str, voice_enabled: bool) -> dict[str, Any]:
+    def save_setup(
+        self, model: str, context_size: int, theme: str, profile: str,
+        voice_enabled: bool, geometry: str = "1360x860",
+    ) -> dict[str, Any]:
         try:
+            if not isinstance(voice_enabled, bool):
+                raise ValueError("Voice preference must be true or false.")
+            size = _safe_text(geometry, 16, "Window size")
+            match = __import__("re").fullmatch(r"(\d{3,4})x(\d{3,4})", size.lower())
+            if not match:
+                raise ValueError("Choose a valid window size such as 1360x860.")
+            width, height = map(int, match.groups())
+            if not 1024 <= width <= 3840 or not 640 <= height <= 2160:
+                raise ValueError("Window dimensions must be between 1024×640 and 3840×2160.")
             operations = (
                 lambda: self.set_model(model, int(context_size)),
                 lambda: self.set_theme(theme),
@@ -750,8 +762,11 @@ class JarvisWebViewBridge:
                 operation = apply_preference()
                 if not operation.get("ok"):
                     raise ValueError(str(operation.get("error") or "A setup preference could not be saved."))
+            assistant.save_settings(window_geometry=f"{width}x{height}")
+            if self.window:
+                self.window.resize(width, height)
             self.setup_store.mark_completed()
-            return {"ok": True}
+            return {"ok": True, "geometry": f"{width}x{height}"}
         except (ValueError, TypeError, OSError) as error:
             return {"ok": False, "error": str(error)}
 
@@ -890,8 +905,52 @@ class JarvisWebViewBridge:
             return [
                 {"id": str(row.get("id", "")), "title": str(row.get("title", "Conversation"))[:64],
                  "updated_at": str(row.get("updated_at", "")), "pinned": bool(row.get("pinned", False))}
-                for row in reversed(self.saved_conversations[-25:]) if isinstance(row, dict)
+                for row in sorted(
+                    self.saved_conversations[-25:],
+                    key=lambda item: (bool(item.get("pinned")), str(item.get("updated_at", ""))),
+                    reverse=True,
+                ) if isinstance(row, dict)
             ]
+
+    def set_conversation_pinned(self, conversation_id: str, pinned: bool) -> dict[str, Any]:
+        if not isinstance(pinned, bool):
+            return {"ok": False, "error": "Pinned state must be true or false."}
+        key = _safe_text(conversation_id, 64, "Conversation ID")
+        with self._lock:
+            record = next((row for row in self.saved_conversations if row.get("id") == key), None)
+            if not record:
+                return {"ok": False, "error": "Conversation was not found."}
+            record["pinned"] = pinned
+            return self._write_conversations_locked()
+
+    def delete_conversation(self, conversation_id: str) -> dict[str, Any]:
+        if self._busy:
+            return {"ok": False, "error": "Wait for the current response before deleting a conversation."}
+        key = _safe_text(conversation_id, 64, "Conversation ID")
+        with self._lock:
+            if not any(row.get("id") == key for row in self.saved_conversations):
+                return {"ok": False, "error": "Conversation was not found."}
+            self.saved_conversations = [row for row in self.saved_conversations if row.get("id") != key]
+            if self.conversation_id == key:
+                self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
+                self.transcript = []
+                self.conversation_id = __import__("uuid").uuid4().hex
+                self._emit("conversation_cleared", {})
+            return self._write_conversations_locked()
+
+    def _write_conversations_locked(self) -> dict[str, Any]:
+        try:
+            encoded = json.dumps({"conversations": self.saved_conversations[-25:]}, ensure_ascii=False)
+            if len(encoded.encode("utf-8")) > MAX_CONVERSATION_BYTES:
+                raise ValueError("Conversation history exceeds the 2 MB safety limit.")
+            path = self._conversation_path()
+            temporary = path.with_suffix(".json.tmp")
+            temporary.write_text(encoded, encoding="utf-8")
+            temporary.replace(path)
+            return {"ok": True}
+        except (OSError, ValueError, TypeError) as error:
+            assistant.log_error("Conversation history could not be written.", error)
+            return {"ok": False, "error": str(error)}
 
     def load_conversation(self, conversation_id: str) -> dict[str, Any]:
         if self._busy:
@@ -919,33 +978,305 @@ class JarvisWebViewBridge:
         self._emit("conversation_loaded", {"transcript": self.transcript})
         return {"ok": True}
 
-    def export_conversation(self) -> dict[str, Any]:
+    def export_conversation(self, format_type: str = "json") -> dict[str, Any]:
         try:
             import webview
             if not self.window:
                 raise RuntimeError("The desktop window is not ready.")
+            kind = _safe_text(format_type, 8, "Export format").casefold()
+            if kind not in {"json", "md", "txt"}:
+                raise ValueError("Choose JSON, Markdown or plain text.")
+            suffix = "md" if kind == "md" else kind
             selected = self.window.create_file_dialog(
-                webview.SAVE_DIALOG, save_filename="JARVIS-conversation.json",
-                file_types=("JSON files (*.json)",),
+                webview.SAVE_DIALOG, save_filename=f"JARVIS-conversation.{suffix}",
+                file_types=({"json": "JSON files (*.json)", "md": "Markdown files (*.md)", "txt": "Text files (*.txt)"}[kind],),
             )
             if not selected:
                 return {"ok": False, "cancelled": True}
             destination = Path(selected[0] if isinstance(selected, (list, tuple)) else selected)
-            payload = {
-                "format": "jarvis-conversation", "format_version": 1,
-                "app_version": assistant.get_app_version(),
-                "conversation_id": self.conversation_id,
-                "exported_at": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
-                "messages": [
-                    {"role": role, "content": text} for role, text in self.transcript
-                    if role in {"user", "assistant"} and text.strip()
-                ],
-            }
-            destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            stamp = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+            messages = [
+                (role, str(value).strip()) for role, value in self.transcript
+                if role in {"user", "assistant"} and str(value).strip()
+            ]
+            if kind == "json":
+                payload = {
+                    "format": "jarvis-conversation", "format_version": 1,
+                    "app_version": assistant.get_app_version(),
+                    "conversation_id": self.conversation_id, "exported_at": stamp,
+                    "messages": [{"role": role, "content": value} for role, value in messages],
+                }
+                output = json.dumps(payload, ensure_ascii=False, indent=2)
+            else:
+                lines = ["# J.A.R.V.I.S. Conversation" if kind == "md" else "J.A.R.V.I.S. Conversation", f"Exported: {stamp}", ""]
+                for role, value in messages:
+                    heading = "You" if role == "user" else "J.A.R.V.I.S."
+                    lines.extend([f"## {heading}" if kind == "md" else heading, value, ""])
+                output = "\n".join(lines)
+            destination.write_text(output, encoding="utf-8")
             return {"ok": True, "path": str(destination)}
         except Exception as error:
             assistant.log_error("Could not export a conversation from WebView2.", error)
             return {"ok": False, "error": str(error)[:500]}
+
+    def get_workspace_catalogue(self, query: str = "", category: str = "All categories") -> list[dict[str, Any]]:
+        needle = _safe_text(query, 160, "Workspace search").casefold()
+        selected = _safe_text(category, 80, "Workspace category")
+        results = []
+        for item in workspace.FEATURE_CATALOG:
+            row = dict(item)
+            if selected not in {"", "All categories"} and str(row.get("category", "")) != selected:
+                continue
+            haystack = " ".join(str(row.get(key, "")) for key in ("title", "description", "category", "keywords", "command")).casefold()
+            if needle and needle not in haystack:
+                continue
+            results.append({
+                "id": str(row.get("id", "")), "title": str(row.get("title", "")),
+                "description": str(row.get("description", "")), "category": str(row.get("category", "")),
+                "keywords": str(row.get("keywords", "")), "command": str(row.get("command", "")),
+            })
+        return results[:100]
+
+    def set_window_geometry(self, geometry: str) -> dict[str, Any]:
+        try:
+            import re
+            value = _safe_text(geometry, 16, "Window size")
+            match = re.fullmatch(r"(\d{3,4})x(\d{3,4})", value.lower())
+            if not match:
+                raise ValueError("Use a window size such as 1360x860.")
+            width, height = map(int, match.groups())
+            if not 1024 <= width <= 3840 or not 640 <= height <= 2160:
+                raise ValueError("Window dimensions must be between 1024×640 and 3840×2160.")
+            assistant.save_settings(window_geometry=f"{width}x{height}")
+            if self.window:
+                self.window.resize(width, height)
+            return {"ok": True, "geometry": f"{width}x{height}"}
+        except (ValueError, OSError) as error:
+            return {"ok": False, "error": str(error)}
+
+    def set_ui_scale(self, percent: int) -> dict[str, Any]:
+        try:
+            if isinstance(percent, bool) or not isinstance(percent, int) or not 75 <= percent <= 200:
+                raise ValueError("Interface scaling must be a whole number from 75% to 200%.")
+            assistant.save_settings(ui_scale_percent=percent)
+            self._emit("ui_scale_changed", {"percent": percent})
+            return {"ok": True, "percent": percent}
+        except (ValueError, OSError) as error:
+            return {"ok": False, "error": str(error)}
+
+    def get_diagnostics_summary(self) -> dict[str, Any]:
+        settings = assistant.load_settings()
+        try:
+            online, connection = assistant.check_ollama_status()
+        except Exception as error:
+            online, connection = False, str(error)
+        try:
+            health = workspace.system_health()
+        except Exception as error:
+            assistant.log_error("Could not collect system telemetry for diagnostics.", error)
+            health = {}
+        vault = memory_store.MemoryVault(assistant.user_data_dir() / "memory_vault.json")
+        return {
+            "version": assistant.get_app_version(), "platform": os.name,
+            "os": __import__("platform").platform(), "python": __import__("sys").version.split()[0],
+            "model": assistant.get_model_name(), "num_ctx": assistant.get_num_ctx(),
+            "theme": str(settings.get("theme", "midnight")), "timer_sound_enabled": bool(settings.get("timer_sound_enabled", True)),
+            "timer_sound_id": str(settings.get("timer_sound_id", "classic")),
+            "voice_enabled": bool(settings.get("voice_enabled", True)),
+            "online": bool(online), "connection": str(connection)[:300],
+            "cpu": read_cpu_percent(), "memory_percent": health.get("memory_percent"),
+            "memory_total_bytes": health.get("memory_total"), "memory_available_bytes": health.get("memory_available"),
+            "disk_percent": health.get("disk_percent"), "disk_free_bytes": health.get("disk_free"),
+            "active_timers": assistant.get_active_timer_count(), "saved_memories": len(vault.list()),
+            "log_path": str(assistant.user_data_dir() / "jarvis.log"),
+            "data_path": str(assistant.user_data_dir()),
+        }
+
+    def open_log_file(self) -> dict[str, Any]:
+        path = assistant.user_data_dir() / "jarvis.log"
+        try:
+            if not path.exists():
+                path.write_text("J.A.R.V.I.S. log created for diagnostics.\n", encoding="utf-8")
+            if os.name == "nt" and hasattr(os, "startfile"):
+                os.startfile(str(path))
+                return {"ok": True, "path": str(path)}
+            return {"ok": False, "path": str(path), "error": "Open this log file manually at the displayed path."}
+        except OSError as error:
+            return {"ok": False, "path": str(path), "error": str(error)}
+
+    def get_composer_draft(self) -> str:
+        path = assistant.user_data_dir() / "composer_draft.json"
+        try:
+            if path.stat().st_size > 24 * 1024:
+                return ""
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            draft = payload.get("draft", "") if isinstance(payload, dict) else ""
+            return draft[:5000] if isinstance(draft, str) else ""
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            return ""
+
+    def save_composer_draft(self, draft: str) -> dict[str, Any]:
+        try:
+            value = str(draft or "")[:5000]
+            path = assistant.user_data_dir() / "composer_draft.json"
+            if not value.strip():
+                path.unlink(missing_ok=True)
+                return {"ok": True}
+            encoded = json.dumps({"draft": value}, ensure_ascii=False)
+            if len(encoded.encode("utf-8")) > 24 * 1024:
+                raise ValueError("Draft is too large to save.")
+            temporary = path.with_suffix(".json.tmp")
+            temporary.write_text(encoded, encoding="utf-8")
+            temporary.replace(path)
+            return {"ok": True}
+        except (ValueError, OSError) as error:
+            return {"ok": False, "error": str(error)}
+
+    def open_cursor_companion(self) -> dict[str, Any]:
+        try:
+            import webview
+            if self.cursor_window is not None:
+                try:
+                    self.cursor_window.show()
+                    self.cursor_window.on_top = self.cursor_on_top
+                    return {"ok": True, "already_open": True}
+                except Exception:
+                    self.cursor_window = None
+            try:
+                import pyautogui
+                pointer_x, pointer_y = pyautogui.position()
+                screen_w, screen_h = pyautogui.size()
+            except Exception:
+                pointer_x, pointer_y, screen_w, screen_h = 400, 200, 1920, 1080
+            x, y = companion.cursor_companion_geometry(pointer_x, pointer_y, screen_w, screen_h)
+            companion_html = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://127.0.0.1:* http://localhost:*;"><style>*{box-sizing:border-box}body{margin:0;background:#071124;color:#eaf7ff;font:13px 'Segoe UI',Arial;padding:12px;border:1px solid #1b5974;border-radius:15px}.top{display:flex;justify-content:space-between;color:#42d8eb;font-size:11px;font-weight:bold;letter-spacing:.1em}.entry{display:flex;gap:8px;margin-top:12px}input{flex:1;min-width:0;background:#0b1933;border:1px solid #24566d;color:#eef8ff;border-radius:9px;padding:11px}button{background:linear-gradient(120deg,#2563eb,#00d8ff);border:0;border-radius:9px;padding:10px 14px;color:#061526;font-weight:700;cursor:pointer}label{font-size:10px;color:#9db7c9;display:flex;gap:5px;align-items:center}small{display:block;color:#8fa8bd;font-size:10px;margin-top:7px}</style></head><body><div class="top"><span>J.A.R.V.I.S. / QUICK COMPANION</span><label><input id="topmost" type="checkbox" checked style="flex:none"> Always on top</label></div><div class="entry"><input id="prompt" maxlength="12000" placeholder="Ask J.A.R.V.I.S.…"><button id="send">Send</button></div><small id="status">A compact prompt window. Your message appears in the main conversation.</small><script>const $=id=>document.getElementById(id);async function send(){const text=$("prompt").value.trim();if(!text)return;$("send").disabled=true;$("status").textContent="Sending to J.A.R.V.I.S.…";try{const r=await window.pywebview.api.send_message(text);$("status").textContent=r.ok?"Sent. See the main J.A.R.V.I.S. window for the response.":r.error;if(r.ok)$("prompt").value="";}catch(e){$("status").textContent=String(e);}finally{$("send").disabled=false;}}$("send").addEventListener("click",send);$("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();send();}});$("topmost").addEventListener("change",async()=>{try{await window.pywebview.api.set_cursor_companion_topmost($("topmost").checked);}catch(e){$("status").textContent=String(e);}});$("prompt").focus();</script></body></html>"""
+            self.cursor_window = webview.create_window(
+                "J.A.R.V.I.S. — Cursor Companion", html=companion_html, js_api=self,
+                width=470, height=150, x=x, y=y, min_size=(420, 130),
+                on_top=self.cursor_on_top, background_color="#071124", text_select=True,
+            )
+            return {"ok": True, "on_top": self.cursor_on_top}
+        except Exception as error:
+            assistant.log_error("Could not open the WebView2 Cursor Companion window.", error)
+            return {"ok": False, "error": str(error)[:400]}
+
+    def set_cursor_companion_topmost(self, enabled: bool) -> dict[str, Any]:
+        if not isinstance(enabled, bool):
+            return {"ok": False, "error": "Always-on-top must be true or false."}
+        self.cursor_on_top = enabled
+        try:
+            if self.cursor_window is not None:
+                self.cursor_window.on_top = enabled
+            return {"ok": True, "on_top": enabled}
+        except Exception as error:
+            return {"ok": False, "error": str(error)}
+
+    def hide_cursor_companion(self) -> dict[str, Any]:
+        try:
+            if self.cursor_window is not None:
+                self.cursor_window.hide()
+            return {"ok": True}
+        except Exception as error:
+            return {"ok": False, "error": str(error)}
+
+    def capture_visual_screen(self, question: str) -> dict[str, Any]:
+        try:
+            prompt = _safe_text(question, 2000, "Visual Explain question")
+            from PIL import ImageGrab
+            image = ImageGrab.grab(all_screens=True)
+            image.thumbnail((2560, 1600))
+            buffer = io.BytesIO()
+            image.save(buffer, format="JPEG", quality=82, optimize=True)
+            raw = buffer.getvalue()
+            if not raw or len(raw) > 12 * 1024 * 1024:
+                raise ValueError("The screen capture exceeds the 12 MB image limit.")
+            self._visual_capture_bytes = raw
+            self._visual_capture_size = image.size
+            encoded = base64.b64encode(raw).decode("ascii")
+            self._emit("visual_capture_ready", {
+                "data_url": "data:image/jpeg;base64," + encoded,
+                "width": image.width, "height": image.height, "question": prompt,
+            })
+            return {"ok": True, "width": image.width, "height": image.height}
+        except Exception as error:
+            assistant.log_error("Visual Explain could not capture the screen.", error)
+            self._visual_capture_bytes = None
+            self._visual_capture_size = None
+            return {"ok": False, "error": str(error)[:400]}
+
+    def cancel_visual_capture(self) -> dict[str, Any]:
+        self._visual_capture_bytes = None
+        self._visual_capture_size = None
+        return {"ok": True}
+
+    def process_visual_region(self, x: int, y: int, width: int, height: int, question: str) -> dict[str, Any]:
+        try:
+            if self._visual_capture_bytes is None or self._visual_capture_size is None:
+                raise ValueError("Capture the screen again before selecting a region.")
+            values = (x, y, width, height)
+            if any(isinstance(value, bool) or not isinstance(value, int) for value in values):
+                raise ValueError("Select a valid screen region.")
+            screen_w, screen_h = self._visual_capture_size
+            if width < 12 or height < 12 or x < 0 or y < 0 or x + width > screen_w or y + height > screen_h:
+                raise ValueError("Select a region at least 12×12 pixels within the captured screen.")
+            prompt = _safe_text(question, 2000, "Visual Explain question")
+            captured = self._visual_capture_bytes
+            self._visual_capture_bytes = None
+            self._visual_capture_size = None
+            def worker() -> None:
+                import tempfile
+                from PIL import Image
+                destination = None
+                try:
+                    with Image.open(io.BytesIO(captured)) as screen:
+                        crop = screen.crop((x, y, x + width, y + height))
+                        with tempfile.NamedTemporaryFile(prefix="jarvis_visual_", suffix=".jpg", delete=False) as handle:
+                            destination = Path(handle.name)
+                        crop.save(destination, format="JPEG", quality=88, optimize=True)
+                    assistant.process_image_request(destination, prompt)
+                except Exception as error:
+                    assistant.log_error("Visual Explain could not process the selected screen region.", error)
+                    assistant.speak("I couldn't interpret that selected screen region with the current Ollama model. Check that your selected local model supports images, then try again.")
+                finally:
+                    if destination is not None:
+                        destination.unlink(missing_ok=True)
+            threading.Thread(target=worker, name="JARVIS-WebView-Visual-Explain", daemon=True).start()
+            return {"ok": True, "started": True}
+        except Exception as error:
+            return {"ok": False, "error": str(error)}
+
+    def run_on_screen_helper(self, request: str) -> dict[str, Any]:
+        try:
+            text = _safe_text(request, 1000, "Helper request")
+            adjustment = companion.parse_window_adjustment(text)
+            if adjustment is not None:
+                if "width" in adjustment:
+                    width, height = int(adjustment["width"]), int(adjustment["height"])
+                    if width < 1024 or height < 640:
+                        raise ValueError("The minimum J.A.R.V.I.S. window size is 1024×640.")
+                    result = self.set_window_geometry(f"{width}x{height}")
+                    return result
+                percent = int(adjustment["scale_percent"])
+                return self.set_ui_scale(percent)
+            def worker() -> None:
+                try:
+                    answer = assistant.generate_local_text(
+                        text,
+                        system_prompt=(
+                            "You are J.A.R.V.I.S. On-screen Helper. Provide step-by-step UI guidance "
+                            "for the user's described screen or control. Be precise and honest. "
+                            "You may explain actions but must not claim to control another application."
+                        ),
+                        max_output_tokens=384,
+                    )
+                    self._emit("onscreen_helper_complete", {"ok": True, "answer": answer[:12000]})
+                except Exception as error:
+                    assistant.log_error("On-screen Helper text generation failed.", error)
+                    self._emit("onscreen_helper_complete", {"ok": False, "error": "Local guidance generation failed. Check Ollama and try again."})
+            threading.Thread(target=worker, name="JARVIS-WebView-Onscreen-Helper", daemon=True).start()
+            return {"ok": True, "started": True}
+        except (ValueError, OSError) as error:
+            return {"ok": False, "error": str(error)}
 
     def poll_due_reminders(self) -> None:
         while not self._closed.wait(20):
