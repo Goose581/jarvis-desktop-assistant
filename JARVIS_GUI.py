@@ -13,19 +13,20 @@ import sys
 import threading
 import uuid
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 from pathlib import Path
 from typing import Any
 
 try:
-    from PIL import Image, ImageTk
+    from PIL import Image, ImageTk, ImageGrab
 except ImportError:  # Keep source-mode startup resilient if Pillow is unavailable.
-    Image = ImageTk = None
+    Image = ImageTk = ImageGrab = None
 
 import JARVIS as assistant
 import jarvis_workspace as workspace
 import jarvis_model_manager as model_manager
 import jarvis_memory as memory_store
+import jarvis_companion as companion
 
 
 # Dark navy interface with a teal accent.
@@ -380,6 +381,13 @@ class JarvisApp:
         self._draft_save_job: str | None = None
         self._telemetry_refreshing = False
         settings = assistant.load_settings()
+        user_data = assistant.user_data_dir()
+        self.character_store = companion.CharacterProfileStore(user_data / "character_profiles.json")
+        self.setup_store = companion.SetupStore(user_data / "setup_wizard.json")
+        self.job_manager = companion.JobManager(user_data / "agent_jobs.json")
+        self.admin_auth = companion.AdminAuth(user_data / "admin_auth.json")
+        self._cursor_companion_window: tk.Toplevel | None = None
+        self._base_tk_scaling = float(self.root.tk.call("tk", "scaling"))
 
         self.root.title(f"{assistant.APP_NAME} — Desktop Assistant")
         try:
@@ -622,6 +630,7 @@ class JarvisApp:
         nav_section("Infrastructure", (18, 7))
         nav_button("diagnostics", "System Diagnostics", "⌁")
         nav_button("settings", "Settings", "⚙")
+        nav_button("admin", "Admin Area", "▣")
 
         profile = tk.Frame(self.left_sidebar, bg="#0B1D31",
                            highlightthickness=1, highlightbackground="#1B405A")
@@ -940,6 +949,7 @@ class JarvisApp:
         self.root.bind("<Control-n>", lambda _event: self.clear_chat())
         self.root.bind("<Control-h>", lambda _event: self.open_conversation_history())
         self.root.bind("<Control-Shift-f>", lambda _event: self.toggle_focus_mode())
+        self.root.bind("<Control-Shift-space>", lambda _event: self.toggle_cursor_companion())
         self.root.bind("<Escape>", lambda _event: self.toggle_focus_mode() if self.focus_mode else None)
 
         def update_clock() -> None:
@@ -956,6 +966,10 @@ class JarvisApp:
 
     def _show_view(self, view_name: str) -> None:
         """Switch navigation pages without discarding the live conversation."""
+        if view_name == "admin":
+            self.open_admin_area()
+            self._show_view("command")
+            return
         titles = {
             "command": ("Command Centre", "Local intelligence and desktop controls"),
             "voice": ("Voice & Audio", "Voice response preference and audio configuration"),
@@ -1031,8 +1045,8 @@ class JarvisApp:
             ).pack(side="left", padx=(0, 8), pady=(10, 0))
 
         if view_name == "voice":
-            heading("Voice & Audio", "Control J.A.R.V.I.S. voice responses. Microphone speech recognition is not represented as active unless a real input service is connected.")
-            panel = card("Voice responses", "When enabled, J.A.R.V.I.S. can speak its replies using your configured speech output.")
+            heading("Voice & Audio", "Choose a character style and one of the speech voices installed on this PC. Speech stays local; no cloud voice service is required.")
+            panel = card("Voice responses", "When enabled, J.A.R.V.I.S. can speak its replies using the selected Windows text-to-speech voice.")
             row = tk.Frame(panel, bg="#0B1933")
             row.pack(fill="x", pady=(10, 0))
             tk.Checkbutton(
@@ -1041,6 +1055,85 @@ class JarvisApp:
                 activebackground="#0B1933", activeforeground="#42D8EB",
                 selectcolor="#102B43", font=("Segoe UI", 9), bd=0,
             ).pack(side="left")
+
+            character_names = [item["name"] for item in self.character_store.list_profiles()]
+            character_var = tk.StringVar(value=self.character_store.active_name())
+            tk.Label(panel, text="CHARACTER PROFILE", bg="#0B1933", fg="#8EAFC4",
+                     font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(12, 3))
+            character_combo = ttk.Combobox(
+                panel, textvariable=character_var, values=character_names,
+                state="readonly", style="Jarvis.TCombobox",
+            )
+            character_combo.pack(fill="x", pady=(0, 5))
+
+            def save_character(_event=None) -> None:
+                try:
+                    self.character_store.set_active(character_var.get())
+                    self.status_label.configure(text=f"Character profile: {character_var.get()}", fg=SUCCESS)
+                except (ValueError, OSError) as error:
+                    messagebox.showerror("Profile not saved", str(error), parent=self.root)
+
+            character_combo.bind("<<ComboboxSelected>>", save_character)
+            profile_actions = tk.Frame(panel, bg="#0B1933")
+            profile_actions.pack(fill="x")
+            action(profile_actions, "Create custom character", self.open_character_profile_creator)
+            action(profile_actions, "Refresh profile list", lambda: self._show_view("voice"))
+
+            voice_var = tk.StringVar(value="Windows default")
+            voice_choices: dict[str, str] = {"Windows default": ""}
+            current_voice = getattr(assistant, "speech_voice_id", "")
+            current_rate = getattr(assistant, "speech_rate", 205)
+            tk.Label(panel, text="LOCAL WINDOWS VOICE", bg="#0B1933", fg="#8EAFC4",
+                     font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(14, 3))
+            voice_combo = ttk.Combobox(panel, textvariable=voice_var, values=("Windows default",),
+                                       state="readonly", style="Jarvis.TCombobox")
+            voice_combo.pack(fill="x", pady=(0, 6))
+            if current_voice:
+                voice_var.set(current_voice)
+
+            rate_var = tk.IntVar(value=current_rate)
+            tk.Label(panel, text="SPEECH RATE", bg="#0B1933", fg="#8EAFC4",
+                     font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(7, 2))
+            tk.Scale(panel, from_=100, to=260, orient="horizontal", variable=rate_var,
+                     bg="#0B1933", fg="#EAF7FF", troughcolor="#102B43",
+                     highlightthickness=0, activebackground="#42D8EB").pack(fill="x")
+
+            def load_voice_list() -> None:
+                voice_combo.configure(state="disabled")
+                voice_combo.set("Loading installed voices…")
+                def worker() -> None:
+                    voices = assistant.list_speech_voices()
+                    def apply() -> None:
+                        if not voice_combo.winfo_exists():
+                            return
+                        voice_choices.clear()
+                        voice_choices["Windows default"] = ""
+                        for item in voices:
+                            label = str(item.get("name") or item.get("id") or "Windows voice")[:120]
+                            if label in voice_choices:
+                                label = f"{label} ({len(voice_choices)})"
+                            voice_choices[label] = str(item.get("id", ""))
+                        voice_combo.configure(values=tuple(voice_choices), state="readonly")
+                        selected = next((label for label, value in voice_choices.items() if value == current_voice), "Windows default")
+                        voice_var.set(selected)
+                    try:
+                        self.root.after(0, apply)
+                    except tk.TclError:
+                        return
+                threading.Thread(target=worker, name="JARVIS-Voice-Discovery", daemon=True).start()
+
+            def save_voice() -> None:
+                try:
+                    assistant.set_speech_preferences(voice_choices.get(voice_var.get(), ""), int(rate_var.get()))
+                    self.status_label.configure(text="Local speech preferences saved.", fg=SUCCESS)
+                except (ValueError, OSError) as error:
+                    messagebox.showerror("Voice settings", str(error), parent=self.root)
+
+            voice_actions = tk.Frame(panel, bg="#0B1933")
+            voice_actions.pack(fill="x")
+            action(voice_actions, "Find installed voices", load_voice_list, True)
+            action(voice_actions, "Save voice settings", save_voice)
+            action(voice_actions, "Test voice", lambda: assistant.speak("Voice Studio test. J.A.R.V.I.S. is ready."))
             action(panel, "Open voice and timer settings", self.open_settings, True)
         elif view_name == "tasks":
             heading("Tasks & Automation", "A live view of timers and reminders created in J.A.R.V.I.S. No fictional background jobs are shown here.")
@@ -1060,6 +1153,10 @@ class JarvisApp:
                 tk.Label(panel, text=f"•  {title}   ·   {due}", bg="#0B1933", fg="#BFD2DF",
                          font=("Segoe UI", 8), anchor="w", wraplength=680).pack(anchor="w", pady=(7, 0))
             action(panel, "Manage reminders", self.open_reminders_manager, True)
+            panel = card("Agent Job Centre", "Queue local work, track progress, attach results and require your approval before closing a job.")
+            action(panel, "Open Job Centre", self.open_job_centre, True)
+            panel = card("Mood-based Spotify", "Choose a mood and J.A.R.V.I.S. will open a matching search in your existing Spotify app.")
+            action(panel, "Choose a music mood", self.open_mood_music, True)
         elif view_name == "knowledge":
             heading("Knowledge Base", "Your local reference points: user-approved long-term memory, Quick Notes, saved conversations and Workspace tools.")
             try:
@@ -1084,6 +1181,14 @@ class JarvisApp:
             action(panel, "Explore Workspace", self.open_workspace, True)
             panel = card("Conversation history", f"{len(self.saved_conversations)} saved conversation(s) available.")
             action(panel, "Browse history", self.open_conversation_history, True)
+            panel = card("Cursor Companion", "Open a small floating prompt bar with a keyboard shortcut. It can stay above other windows.")
+            action(panel, "Open floating companion", self.toggle_cursor_companion, True)
+            panel = card("Visual Explain", "Select a screen region manually and ask a vision-capable local Ollama model to explain it. Nothing is captured in the background.")
+            action(panel, "Select screen region", self.open_visual_explain, True)
+            panel = card("On-screen Helper", "Get local step-by-step guidance. It can resize or scale the J.A.R.V.I.S. window; it will not click controls in other apps.")
+            action(panel, "Open On-screen Helper", self.open_on_screen_helper, True)
+            panel = card("Contextual Reply Writer", "Draft a reply from text you choose, review it, then copy it yourself.")
+            action(panel, "Open Reply Writer", self.open_reply_writer, True)
         elif view_name == "diagnostics":
             heading("System Diagnostics", "Live readings from Windows and the current local runtime. Unsupported GPU or neural metrics are intentionally omitted.")
             values = getattr(self, "system_telemetry", {})
@@ -1103,6 +1208,7 @@ class JarvisApp:
             panel = card("AI model", f"{assistant.get_model_name()}  ·  {assistant.get_num_ctx():,} context tokens")
             panel = card("Timer & sound", "Choose built-in alarms or import your own WAV / MP3 sound in the timer settings.")
             action(panel, "Open preferences", self.open_settings, True)
+            action(panel, "Launch Smart Setup Wizard", self.open_smart_setup_wizard, True)
 
         self._apply_theme_tree(self.secondary_view, THEMES[self.theme_name])
 
@@ -1805,9 +1911,10 @@ class JarvisApp:
             self.status_label.configure(text="J.A.R.V.I.S. could not start the request. Please try again.", fg=ERROR)
 
     def _run_request(self, user_text: str) -> None:
-        """Run a request with short-lived, relevant user-approved memory context."""
+        """Run a request with short-lived memory and character context."""
         working_history = list(self.history)
         memory_context_message: dict[str, str] | None = None
+        character_context_message: dict[str, str] | None = None
         try:
             try:
                 vault = memory_store.MemoryVault(assistant.user_data_dir() / "memory_vault.json")
@@ -1847,6 +1954,20 @@ class JarvisApp:
                 memory_context_message = {"role": "system", "content": memory_context}
                 insert_at = 1 if working_history and working_history[0].get("role") == "system" else 0
                 working_history.insert(insert_at, memory_context_message)
+            try:
+                character_instructions = self.character_store.active_instructions()
+            except Exception as profile_error:
+                assistant.log_error("Could not load the selected character profile.", profile_error)
+                character_instructions = ""
+            if character_instructions:
+                character_context_message = {
+                    "role": "system",
+                    "content": "RESPONSE STYLE PROFILE (follow this style while remaining accurate and safe): " + character_instructions,
+                }
+                insert_at = 1 if working_history and working_history[0].get("role") == "system" else 0
+                while insert_at < len(working_history) and working_history[insert_at].get("role") == "system":
+                    insert_at += 1
+                working_history.insert(insert_at, character_context_message)
             assistant.process_user_request(user_text, working_history)
         except Exception as error:
             assistant.log_error("Unexpected assistant request error.", error)
@@ -1856,6 +1977,8 @@ class JarvisApp:
             # saved chat transcripts or future Ollama history.
             if memory_context_message is not None:
                 working_history[:] = [item for item in working_history if item is not memory_context_message]
+            if character_context_message is not None:
+                working_history[:] = [item for item in working_history if item is not character_context_message]
             self.history[:] = working_history
             self.events.put(("done", None))
 
@@ -2208,6 +2331,14 @@ class JarvisApp:
             ("Assistant settings", self.open_settings),
             ("Export conversation", self.export_chat),
             ("Toggle Focus mode", self.toggle_focus_mode),
+            ("Cursor Companion", self.toggle_cursor_companion),
+            ("Visual Explain", self.open_visual_explain),
+            ("On-screen Helper", self.open_on_screen_helper),
+            ("Contextual Reply Writer", self.open_reply_writer),
+            ("Agent Job Centre", self.open_job_centre),
+            ("Mood-based Spotify", self.open_mood_music),
+            ("Smart Setup Wizard", self.open_smart_setup_wizard),
+            ("Admin area", self.open_admin_area),
         ]
         visible: list[tuple[str, Any]] = []
 
