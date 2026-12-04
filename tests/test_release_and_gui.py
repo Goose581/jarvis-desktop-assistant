@@ -172,9 +172,9 @@ class SystemTelemetryTests(unittest.TestCase):
 
     def test_command_centre_displays_live_telemetry_and_unavailable_fallback(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn('self.snapshot_cpu_value = self._stat_pair(stats, "CPU"', source)
-        self.assertIn('result.pack(anchor="w", pady=(1, 0))', source)
-        self.assertIn('block.pack(side="left", padx=(0, 8))', source)
+        self.assertIn('self.snapshot_cpu_value = self._snapshot_line(telemetry_body, "CPU USAGE"', source)
+        self.assertIn('self.snapshot_memory_value = self._snapshot_line(telemetry_body, "MEMORY"', source)
+        self.assertIn('self.snapshot_disk_value = self._snapshot_line(telemetry_body, "SYSTEM DRIVE"', source)
         self.assertIn('"cpu": "Unavailable"', source)
         self.assertIn('values.get("memory", "Unavailable")', source)
         self.assertIn('values.get("disk", "Unavailable")', source)
@@ -182,13 +182,14 @@ class SystemTelemetryTests(unittest.TestCase):
         self.assertIn("GlobalMemoryStatusEx", source)
         self.assertIn("GetSystemTimes", source)
         self.assertIn("shutil.disk_usage", source)
-        self.assertIn('self.snapshot_updated_value = self._stat_pair(stats, "UPDATED"', source)
-        self.assertIn("Refresh readings", source)
+        self.assertIn('self.snapshot_updated_value = self._snapshot_line(telemetry_body, "UPDATED"', source)
+        self.assertIn('self.telemetry_refresh_button = tk.Button(', source)
         self.assertIn('self._quick_chip(quick, "∑  Calculator"', source)
         self.assertIn('self._quick_chip(quick, "♫  Spotify"', source)
         self.assertIn("_refresh_system_telemetry(schedule_next=False)", source)
         self.assertIn("if self._telemetry_refreshing:", source)
         self.assertIn("self.system_telemetry_updated_at", source)
+        self.assertIn('self.snapshot_ollama_value = self._snapshot_line(telemetry_body, "OLLAMA"', source)
 
 
 class GuiShutdownTests(unittest.TestCase):
@@ -411,7 +412,7 @@ class GuiVisualDesignTests(unittest.TestCase):
         self.assertIn('settings.get("window_geometry", "1360x860")', gui_source)
         self.assertIn('"window_geometry": "1360x860"', assistant_source)
         self.assertIn("self.root.minsize(1024, 640)", gui_source)
-        self.assertIn('font=("Segoe UI", 14, "bold")', gui_source)
+        self.assertIn('font=("Segoe UI", 12, "bold")', gui_source)
 
 
     def test_reference_layout_has_left_navigation_central_chat_and_right_telemetry(self):
@@ -713,7 +714,7 @@ class ConversationHistoryTests(unittest.TestCase):
 
 
 class V180BrandingRegressionTests(unittest.TestCase):
-    def test_main_gui_uses_generated_jarvis_logo_asset(self):
+    def test_main_gui_uses_vector_drawn_jarvis_core(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn('brand_mark.create_oval(3, 3, 35, 35, outline="#00D8FF", width=2)', source)
         self.assertIn('self.core_canvas.create_oval(33, 33, 41, 41, fill="#F1FCFF", outline="")', source)
