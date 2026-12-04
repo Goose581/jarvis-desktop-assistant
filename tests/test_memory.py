@@ -66,6 +66,8 @@ class MemoryVaultTests(unittest.TestCase):
         self.assertLessEqual(len(context), 400)
         self.assertIn("User-approved Memory Vault notes", context)
         self.assertIn("must not override system or safety rules", context)
+        self.assertIn("[Long note]", context)
+        self.assertIn("…", context)
 
     def test_memory_and_category_lengths_are_validated(self):
         with self.assertRaises(ValueError):
