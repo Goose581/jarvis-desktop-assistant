@@ -442,7 +442,7 @@ class AdminAuth:
             payload["failed_attempts"] = 0
             payload["locked_until"] = 0.0
             _write_json(self.path, payload)
-            self._unlocked_until = now + self.session_seconds
+            self._unlocked_until = self.clock() + self.session_seconds
             return True
         attempts = int(payload.get("failed_attempts", 0)) + 1
         payload["failed_attempts"] = attempts
