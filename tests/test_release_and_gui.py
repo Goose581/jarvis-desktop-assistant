@@ -172,7 +172,7 @@ class SystemTelemetryTests(unittest.TestCase):
 
     def test_command_centre_displays_live_telemetry_and_unavailable_fallback(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn('text="LIVE SYSTEM", bg=BG, fg=ACCENT', source)
+        self.assertIn('text="SYSTEM PULSE", bg="#08192A", fg=ACCENT', source)
         self.assertIn('value_label.pack(side="right", padx=(5, 0))', source)
         self.assertIn('row.pack(fill="x", padx=8, pady=4)', source)
         self.assertIn('"cpu": "Unavailable"', source)
@@ -182,10 +182,10 @@ class SystemTelemetryTests(unittest.TestCase):
         self.assertIn("GlobalMemoryStatusEx", source)
         self.assertIn("GetSystemTimes", source)
         self.assertIn("shutil.disk_usage", source)
-        self.assertIn('self.snapshot_updated_value = self._snapshot_line(snapshot, "LAST UPDATED"', source)
+        self.assertIn('self.snapshot_updated_value = self._snapshot_line(self.quick_rail, "UPDATED"', source)
         self.assertIn("Refresh readings", source)
-        self.assertIn("quick_grid.grid_columnconfigure(0, weight=1, uniform=\"quick-tools\")", source)
-        self.assertIn("divmod(index, 2)", source)
+        self.assertIn('self._quick_action_button(self.quick_rail, "∑", "Calculator"', source)
+        self.assertIn('self._quick_action_button(self.quick_rail, "♫", "Spotify controls"', source)
         self.assertIn("_refresh_system_telemetry(schedule_next=False)", source)
         self.assertIn("if self._telemetry_refreshing:", source)
         self.assertIn("self.system_telemetry_updated_at", source)
