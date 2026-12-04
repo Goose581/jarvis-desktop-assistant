@@ -212,6 +212,25 @@ _BASE_COLOR_TO_ROLE = {
     "#D7EDFF": "USER_TEXT", "#9AB7CB": "HERO_MUTED", "#7897AD": "SUBTLE",
     "#0D263A": "PANEL", "#B8D6E8": "USER_TEXT", "#15516A": "BLUE_DARK",
     "#0A1F32": "BG", "#0B2639": "SIDEBAR_BORDER",
+    # Three-panel reference surfaces and clean text accents.
+    "#030812": "BG", "#071124": "SIDEBAR", "#08192A": "PANEL",
+    "#0B1933": "PANEL_LIGHT", "#0B1D31": "HERO",
+    "#102B43": "SIDEBAR_ACTIVE", "#0C344A": "STATUS_PILL",
+    "#18364F": "BORDER", "#193C55": "DIVIDER", "#1B405A": "SIDEBAR_BORDER",
+    "#F4FAFF": "TEXT", "#F0F7FC": "TEXT", "#F0F8FC": "TEXT",
+    "#F1F8FC": "TEXT", "#F2F8FC": "TEXT", "#D7E7F2": "TEXT",
+    "#D5E6F0": "TEXT", "#D9E8F2": "TEXT", "#C2D7E6": "USER_TEXT",
+    "#B5C8D8": "USER_TEXT", "#C6D9E7": "USER_TEXT", "#D8EAF5": "USER_TEXT",
+    "#42D8EB": "ACCENT", "#43D8E8": "ACCENT", "#45D8E8": "ACCENT",
+    "#55DDE9": "ACCENT", "#56E2EC": "ACCENT", "#75E7F3": "ACCENT_HOVER",
+    "#7796B0": "SECTION_TEXT", "#7E9DB5": "MUTED", "#86A5BC": "MUTED",
+    "#88A5BC": "MUTED", "#91AFC3": "MUTED", "#9DB6C9": "MUTED",
+    "#A2B9CA": "HERO_MUTED", "#AFC7D8": "USER_TEXT", "#8EAFC4": "MUTED",
+    "#8FAFC3": "MUTED", "#8AA8BD": "MUTED", "#7896AC": "SUBTLE",
+    "#849FB5": "MUTED", "#123A55": "LOGO_INNER", "#35D99A": "SUCCESS",
+    "#75DDA9": "SUCCESS", "#2563EB": "BLUE", "#00BBDD": "ACCENT",
+    "#154A63": "QUICK_HOVER", "#153D59": "SIDEBAR_HOVER",
+    "#173D59": "SIDEBAR_HOVER", "#174A68": "BLUE_DARK",
 }
 
 
@@ -547,6 +566,7 @@ class JarvisApp:
                                      highlightthickness=1, highlightbackground="#18364F")
         self.left_sidebar.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
         self.left_sidebar.grid_propagate(False)
+        self.left_sidebar.grid_columnconfigure(0, weight=1)
         self.left_sidebar.grid_rowconfigure(1, weight=1)
         brand = tk.Frame(self.left_sidebar, bg="#071124")
         brand.grid(row=0, column=0, sticky="ew", padx=17, pady=(17, 20))
@@ -779,6 +799,7 @@ class JarvisApp:
         self._quick_chip(quick, "♫  Spotify", self.open_spotify_controls)
         composer = tk.Frame(composer_shell, bg="#0B1933",
                             highlightthickness=1, highlightbackground="#24566D")
+        self.composer = composer
         composer.pack(fill="x")
         composer.grid_columnconfigure(0, weight=1)
         self.input = tk.Text(
@@ -1139,7 +1160,9 @@ class JarvisApp:
             else:
                 self.hero_panel.grid()
                 if not self.quick_actions_panel.winfo_manager():
-                    self.quick_actions_panel.pack(fill="x", pady=(0, 7), before=self.quick_actions_panel.master.winfo_children()[0])
+                    self.composer.pack_forget()
+                    self.quick_actions_panel.pack(fill="x", pady=(0, 7))
+                    self.composer.pack(fill="x")
                 compact_toolbar = width < 1180
                 if compact_toolbar:
                     for button in self.compact_chat_buttons:
@@ -1867,7 +1890,7 @@ class JarvisApp:
         assistant.set_voice_enabled(self.voice_var.get())
         if hasattr(self, "snapshot_voice_value"):
             self.snapshot_voice_value.configure(
-                text="Enabled" if self.voice_var.get() else "Disabled",
+                text="Voice output enabled" if self.voice_var.get() else "Voice output disabled",
                 fg=SUCCESS if self.voice_var.get() else MUTED,
             )
         state = "on" if self.voice_var.get() else "off"
@@ -2765,9 +2788,10 @@ class JarvisApp:
             except (ValueError, OSError) as error:
                 messagebox.showerror("Could not save settings", str(error), parent=dialog)
                 return
-            self.model_label.configure(text=f"{chosen} · {context_size:,} token context · On-device")
             self.snapshot_model_value.configure(text=chosen)
-            self.snapshot_context_value.configure(text=f"{context_size:,} tokens")
+            self.snapshot_context_value.configure(text=f"{context_size:,} context tokens · On-device")
+            self.hero_model_label.configure(text=chosen)
+            self.hero_context_label.configure(text=f"{context_size:,} context")
             dialog.destroy()
             self._start_connection_check()
 
