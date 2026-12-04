@@ -1221,11 +1221,16 @@ class JarvisWebViewBridge:
                 width=470, height=178, x=x, y=y, min_size=(420, 160),
                 on_top=self.cursor_on_top, background_color="#071124", text_select=True,
             )
+            self.cursor_window.events.closed += self._on_cursor_window_closed
             self._cursor_visible = True
             return {"ok": True, "on_top": self.cursor_on_top}
         except Exception as error:
             assistant.log_error("Could not open the WebView2 Cursor Companion window.", error)
             return {"ok": False, "error": str(error)[:400]}
+
+    def _on_cursor_window_closed(self) -> None:
+        self.cursor_window = None
+        self._cursor_visible = False
 
     def toggle_cursor_companion(self) -> dict[str, Any]:
         if self.cursor_window is not None:
