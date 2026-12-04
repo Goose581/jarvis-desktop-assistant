@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import JARVIS as jarvis
+import jarvis_spotify
 import launcher
 
 
@@ -311,6 +312,53 @@ class TimerSoundTests(unittest.TestCase):
             self.assertLessEqual(captured["interval"], 0.25)
         for timer in list(active):
             timer.cancel()
+
+
+class SpotifySessionControlTests(unittest.TestCase):
+    def test_spotify_controls_target_spotify_session_not_other_media_apps(self):
+        import asyncio
+        from types import SimpleNamespace
+
+        calls = []
+
+        class Session:
+            def __init__(self, app_id, status="PAUSED"):
+                self.source_app_user_model_id = app_id
+                self.status = status
+
+            def get_playback_info(self):
+                return SimpleNamespace(playback_status=self.status)
+
+            async def try_skip_next_async(self):
+                calls.append(self.source_app_user_model_id)
+                return True
+
+        spotify_session = Session("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "PLAYING")
+        edge_session = Session("Microsoft.MicrosoftEdge_8wekyb3d8bbwe!MSEdge", "PLAYING")
+
+        class Manager:
+            @staticmethod
+            async def request_async():
+                return SimpleNamespace(get_sessions=lambda: [edge_session, spotify_session])
+
+        with patch.object(jarvis_spotify, "_MediaSessionManager", Manager):
+            self.assertTrue(jarvis_spotify._control_spotify_media_session("next"))
+
+        self.assertEqual(calls, ["SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"])
+
+    def test_spotify_control_reports_missing_target_session_without_sending_global_key(self):
+        class Manager:
+            @staticmethod
+            async def request_async():
+                return SimpleNamespace(get_sessions=lambda: [])
+
+        with patch.object(jarvis_spotify, "_MediaSessionManager", Manager), \
+             patch.object(jarvis_spotify, "spotify_is_running", return_value=True), \
+             patch.object(jarvis_spotify, "_send_media_key") as media_key:
+            message = jarvis_spotify.spotify_control("next")
+
+        self.assertIn("media session", message.lower())
+        media_key.assert_not_called()
 
 
 class CalculatorTests(unittest.TestCase):
