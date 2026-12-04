@@ -262,6 +262,7 @@ class AdminAuthenticationTests(unittest.TestCase):
             session_seconds=30,
             max_attempts=5,
             lock_seconds=60,
+            wall_clock=self.clock,
         )
 
     def tearDown(self):
@@ -335,6 +336,16 @@ class AdminStatisticsTests(unittest.TestCase):
             self.assertEqual(stats["total_lines_of_code"], 3)
             self.assertEqual(stats["errors_found"], 2)
             self.assertEqual(len(stats["recent_errors"]), 2)
+
+    def test_hidden_github_workflow_source_is_counted(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "project"
+            workflow = root / ".github" / "workflows" / "ci.yml"
+            workflow.parent.mkdir(parents=True)
+            workflow.write_text("name: CI\nsteps:\n  - run: echo ok\n", encoding="utf-8")
+            stats = companion.collect_admin_stats(root, Path(folder) / "missing.log")
+            self.assertEqual(stats["source_files"], 1)
+            self.assertEqual(stats["total_lines_of_code"], 3)
 
     def test_build_manifest_supplies_stats_in_packaged_mode(self):
         with tempfile.TemporaryDirectory() as folder:
