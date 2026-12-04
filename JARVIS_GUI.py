@@ -2236,11 +2236,11 @@ class JarvisApp:
             log_path = assistant.user_data_dir() / "jarvis.log"
             try:
                 if not log_path.exists():
-                    log_path.write_text("J.A.R.V.I.S. log created for diagnostics.\\n", encoding="utf-8")
+                    log_path.write_text("J.A.R.V.I.S. log created for diagnostics.\n", encoding="utf-8")
                 os.startfile(str(log_path))
             except (OSError, AttributeError) as error:
                 assistant.log_error("Could not open the J.A.R.V.I.S. log file.", error)
-                messagebox.showerror("Could not open log", f"Open this file manually:\\n{log_path}", parent=dialog)
+                messagebox.showerror("Could not open log", f"Open this file manually:\n{log_path}", parent=dialog)
 
         tk.Button(actions, text="Copy diagnostics", command=copy_summary, bg=ACCENT, fg="#07151B",
                   relief="flat", padx=12, pady=7).pack(side="left")
@@ -4524,7 +4524,7 @@ def main() -> None:
                 if os.name == "nt":
                     ctypes.windll.user32.MessageBoxW(
                         None,
-                        "The modern J.A.R.V.I.S. interface could not start, so the classic interface will open instead.\\n\\n"
+                        "The modern J.A.R.V.I.S. interface could not start, so the classic interface will open instead.\n\n"
                         "Check that Microsoft Edge WebView2 Runtime is installed. Details are in jarvis.log.",
                         "J.A.R.V.I.S. — Interface fallback",
                         0x30,
@@ -4541,8 +4541,8 @@ def main() -> None:
         try:
             messagebox.showerror(
                 "J.A.R.V.I.S. could not start",
-                "The desktop app encountered a startup error.\\n\\n"
-                f"Details were saved to:\\n{assistant.user_data_dir() / 'jarvis.log'}\\n\\n{error}",
+                "The desktop app encountered a startup error.\n\n"
+                f"Details were saved to:\n{assistant.user_data_dir() / 'jarvis.log'}\n\n{error}",
             )
         except Exception:
             pass
