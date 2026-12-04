@@ -122,5 +122,13 @@ class AgenticFeatureTests(unittest.TestCase):
         self.assertIn("local model project notes", read)
 
 
+    def test_agentic_module_is_in_release_build_and_ci_compile_steps(self):
+        project_root = Path(__file__).resolve().parents[1]
+        build = (project_root / "build_release.bat").read_text(encoding="utf-8")
+        workflow = (project_root / ".github" / "workflows" / "windows-ci.yml").read_text(encoding="utf-8")
+        self.assertIn("jarvis_agentic.py", build)
+        self.assertIn("jarvis_agentic.py", workflow)
+
+
 if __name__ == "__main__":
     unittest.main()
