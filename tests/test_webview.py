@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import jarvis_webview
@@ -57,6 +58,17 @@ class WebViewValidationTests(unittest.TestCase):
     def test_cpu_reading_is_a_percentage_or_explicitly_unavailable(self):
         value = jarvis_webview.read_cpu_percent(sample_seconds=0.05)
         self.assertTrue(value == "Unavailable" or re.fullmatch(r"\d{1,3}%", value))
+
+    def test_frontend_is_bundled_and_has_no_remote_cdn_dependencies(self):
+        html_path = Path(__file__).resolve().parents[1] / "webui" / "index.html"
+        self.assertTrue(html_path.is_file())
+        html = html_path.read_text(encoding="utf-8").casefold()
+        self.assertIn("backdrop-filter:blur", html)
+        self.assertIn("#2563eb", html)
+        self.assertIn("#00d8ff", html)
+        self.assertNotIn("cdn.tailwindcss.com", html)
+        self.assertNotIn("fonts.googleapis.com", html)
+        self.assertNotIn("unpkg.com", html)
 
 
 if __name__ == "__main__":
