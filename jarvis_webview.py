@@ -770,6 +770,13 @@ class JarvisWebViewBridge:
         except (ValueError, TypeError, OSError) as error:
             return {"ok": False, "error": str(error)}
 
+    def skip_setup(self) -> dict[str, Any]:
+        try:
+            self.setup_store.mark_completed()
+            return {"ok": True}
+        except OSError as error:
+            return {"ok": False, "error": str(error)}
+
     def get_admin_status(self) -> dict[str, Any]:
         return {"configured": self.admin_auth.is_configured(), "unlocked": self.admin_auth.is_unlocked()}
 
@@ -1159,6 +1166,18 @@ class JarvisWebViewBridge:
         except Exception as error:
             assistant.log_error("Could not open the WebView2 Cursor Companion window.", error)
             return {"ok": False, "error": str(error)[:400]}
+
+    def toggle_cursor_companion(self) -> dict[str, Any]:
+        if self.cursor_window is not None:
+            try:
+                self.cursor_window.hide()
+                return {"ok": True, "visible": False}
+            except Exception:
+                self.cursor_window = None
+        result = self.open_cursor_companion()
+        if result.get("ok"):
+            result["visible"] = True
+        return result
 
     def set_cursor_companion_topmost(self, enabled: bool) -> dict[str, Any]:
         if not isinstance(enabled, bool):
