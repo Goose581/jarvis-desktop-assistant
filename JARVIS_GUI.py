@@ -4093,7 +4093,7 @@ class JarvisApp:
                             relief="flat", highlightthickness=1, highlightbackground=BORDER,
                             font=("Consolas", 8), activestyle="none")
         errors.pack(fill="both", expand=True, padx=20, pady=(0, 10))
-        status = tk.Label(window, text="Admin session expires automatically after 15 minutes of inactivity.",
+        status = tk.Label(window, text="Admin session expires 15 minutes after you unlock it.",
                           bg=BG, fg=MUTED, font=("Segoe UI", 8))
         status.pack(anchor="w", padx=20, pady=(0, 8))
         root_path = Path(__file__).resolve().parent
