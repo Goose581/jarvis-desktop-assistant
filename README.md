@@ -253,6 +253,10 @@ The tools are grouped into Time & dates, Calculators, Text & data, Developer too
 - Detailed app errors are stored at `%LOCALAPPDATA%\JARVIS\jarvis.log`.
 - Use `Diagnose_Ollama.bat` to generate `ollama-diagnostic.txt` when needed.
 
+## Modern WebView2 interface (draft migration)
+
+The `gui/webview2-migration` development branch adds a Chromium-based interface with a blue-to-cyan glass design while keeping the existing Python assistant backend. The existing Tk interface remains available as a startup recovery path. See [WEBVIEW2_MIGRATION.md](WEBVIEW2_MIGRATION.md) for the architecture, Windows prerequisites and test checklist. This is not a released or installed update.
+
 ## GitHub Releases and updates
 
 For the current project, use tag and title `v1.8.0`. Build and test on Windows before publishing. Attach `dist\JARVIS-Windows.zip` and `dist\JARVIS-Windows.zip.sha256` for the prompted updater, plus `output\JARVIS-Setup.exe` for first-time installs. The repository must be public for the current unauthenticated updater design.
