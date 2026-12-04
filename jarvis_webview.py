@@ -555,7 +555,7 @@ class JarvisWebViewBridge:
                 raise RuntimeError("The desktop window is not ready.")
             selected = self.window.create_file_dialog(
                 webview.OPEN_DIALOG, allow_multiple=False,
-                file_types=("Audio files (*.wav;*.mp3;*.ogg;*.flac)", "All files (*.*)")
+                file_types=("Audio files (*.wav;*.mp3)", "All files (*.*)")
             )
             if not selected:
                 return {"ok": False, "cancelled": True}
