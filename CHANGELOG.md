@@ -1,3 +1,9 @@
+## v1.9.1 — Local timers and Spotify controls
+
+- Route timer commands through deterministic Python parsing before any Ollama processing.
+- Target Spotify's own Windows media session for playback controls.
+- Add tests for custom timer routing and Spotify media-session selection.
+
 ## v1.9.0 — Glass-tech interface refinement and alarm reliability
 - Refine the Command Centre with layered glass-inspired surfaces, midnight-navy foundations and J.A.R.V.I.S. blue/turquoise accents, while avoiding a direct Apple/macOS imitation.
 - Keep the current Tkinter rendering honest: the glass effect uses layered solid colours and edge highlights, not true backdrop blur or native acrylic.
