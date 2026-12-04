@@ -1504,13 +1504,18 @@ def format_duration(seconds: float) -> str:
 
 
 def extract_timer_seconds(user_input: str) -> float | None:
-    """Parse common timer phrasing without treating unrelated durations as timers."""
-    text = str(user_input).strip().lower()
-    duration = r"(\d+(?:\.\d+)?)\s*-?\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)"
+    """Parse timer commands locally, without needing an Ollama response."""
+    text = re.sub(r"\s+", " ", str(user_input).strip().casefold())
+    text = re.sub(r"[.!?]+$", "", text).strip()
+    text = re.sub(r"\s+please$", "", text).strip()
+    duration = r"(\d+(?:\.\d+)?)\s*-?\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d)"
+    polite = r"(?:(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?)?"
     patterns = (
-        rf"(?:please\s+)?(?:set|start|create)\s+(?:a\s+)?timer\s+(?:for|in)\s+{duration}\s*[.!]?",
-        rf"(?:please\s+)?(?:set|start|create)\s+(?:a\s+)?{duration}\s+timer\s*[.!]?",
-        rf"(?:please\s+)?timer\s+(?:for|in)\s+{duration}\s*[.!]?",
+        rf"{polite}(?:set|start|create|make)\s+(?:me\s+)?(?:a\s+)?(?:custom\s+)?timer\s+(?:for|in|of)\s+{duration}",
+        rf"{polite}(?:set|start|create|make)\s+(?:me\s+)?(?:a\s+)?(?:custom\s+)?{duration}\s+(?:custom\s+)?timer",
+        rf"{polite}(?:custom\s+)?timer\s*(?:for|in|:)?\s*{duration}",
+        rf"{polite}(?:start|begin|create)\s+(?:a\s+)?(?:custom\s+)?countdown\s+(?:for|in)\s+{duration}",
+        rf"{polite}countdown\s*(?:for|in|:)?\s*{duration}",
     )
     match = None
     for pattern in patterns:
@@ -1521,14 +1526,15 @@ def extract_timer_seconds(user_input: str) -> float | None:
         return None
     value = float(match.group(1))
     unit = match.group(2)
-    multiplier = (
-        1 if unit.startswith(("second", "sec"))
-        else 60 if unit.startswith(("minute", "min"))
-        else 3600 if unit.startswith(("hour", "hr"))
-        else 86400
-    )
-    # Preserve out-of-range/overflowing values so set_timer() can give a
-    # clear local rejection instead of letting the language model guess.
+    if unit in {"s", "sec", "secs"} or unit.startswith("second"):
+        multiplier = 1
+    elif unit in {"m", "min", "mins"} or unit.startswith("minute"):
+        multiplier = 60
+    elif unit in {"h", "hr", "hrs"} or unit.startswith("hour"):
+        multiplier = 3600
+    else:
+        multiplier = 86400
+    # Keep oversized values for set_timer() to reject with a clear local message.
     return value * multiplier
 
 
@@ -2206,6 +2212,14 @@ def _handle_direct_request(user_input: str) -> str | None:
     cleaned = user_input.strip()
     lowered = cleaned.lower()
 
+    # Timers are deterministic local actions: handle them before any other
+    # integrations, tool selection, conversation context or Ollama.
+    timer_seconds = extract_timer_seconds(cleaned)
+    if timer_seconds is not None:
+        return set_timer(timer_seconds)
+    if re.fullmatch(r"\s*(?:please\s+)?(?:cancel|stop)\s+(?:(?:all|my)\s+)?timers?\s*", lowered):
+        return cancel_timers()
+
     spotify_result = spotify.handle_spotify_command(cleaned)
     if spotify_result is not None:
         return spotify_result
@@ -2249,12 +2263,6 @@ def _handle_direct_request(user_input: str) -> str | None:
 
     if is_time_request(cleaned):
         return get_current_time()
-
-    timer_seconds = extract_timer_seconds(cleaned)
-    if timer_seconds is not None:
-        return set_timer(timer_seconds)
-    if re.fullmatch(r"\s*(?:please\s+)?cancel\s+(?:all\s+)?timers?\s*[.!]?\s*", lowered):
-        return cancel_timers()
 
     if re.fullmatch(r"\s*(?:please\s+)?open\s+(?:my\s+)?notes?\s*[.!]?\s*", lowered):
         return open_notes()
