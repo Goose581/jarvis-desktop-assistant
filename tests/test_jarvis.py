@@ -566,6 +566,19 @@ class RoutingTests(unittest.TestCase):
         self.assertIsNone(jarvis.extract_timer_seconds("I worked for 5 minutes"))
         self.assertIsNone(jarvis.extract_timer_seconds("remind me in 5 minutes"))
 
+    def test_custom_timer_phrases_are_parsed_locally(self):
+        cases = {
+            "set a custom timer for 45 seconds": 45,
+            "could you set me a timer for 1.5 minutes": 90,
+            "start a custom 2-minute timer": 120,
+            "timer: 30 sec": 30,
+            "countdown for 12 seconds": 12,
+            "create a custom timer in 1 hour": 3600,
+        }
+        for request, expected in cases.items():
+            with self.subTest(request=request):
+                self.assertEqual(jarvis.extract_timer_seconds(request), expected)
+
     def test_timer_parser_preserves_oversized_duration_for_clear_rejection(self):
         seconds = jarvis.extract_timer_seconds("set timer for 999999999999999999999999999999999999 days")
         self.assertIsNotNone(seconds)
@@ -583,6 +596,15 @@ class RoutingTests(unittest.TestCase):
             ),
             "actual phrase",
         )
+
+    @patch("JARVIS.speak")
+    def test_custom_timer_chat_command_never_calls_ollama(self, speak):
+        history = [{"role": "system", "content": "test"}]
+        with patch.object(jarvis, "set_timer", return_value="Python timer scheduled") as schedule, patch.object(jarvis, "create_ollama_client", side_effect=AssertionError("Ollama must not be called")):
+            jarvis.process_user_request("Please set a custom timer for 45 seconds", history)
+        schedule.assert_called_once_with(45)
+        speak.assert_called_once_with("Python timer scheduled")
+        self.assertEqual(history[-1]["content"], "Python timer scheduled")
 
     @patch("JARVIS.speak")
     def test_direct_math_routing_never_calls_ollama(self, speak):
