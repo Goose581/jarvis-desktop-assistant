@@ -1268,7 +1268,6 @@ class JarvisWebViewBridge:
                 raise RuntimeError("The main J.A.R.V.I.S. window is not available.")
             self.window.show()
             self.window.restore()
-            self.window.focus()
             return {"ok": True}
         except Exception as error:
             return {"ok": False, "error": str(error)[:300]}
