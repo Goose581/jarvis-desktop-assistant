@@ -671,6 +671,8 @@ class JarvisWebViewBridge:
             elif key == "lap":
                 self.stopwatch.lap()
                 changed = True
+            elif key == "read":
+                changed = False
             else:
                 raise ValueError("Choose start, stop, reset or lap.")
             return {"ok": True, "changed": bool(changed), "elapsed": self.stopwatch.elapsed(), "laps": self.stopwatch.laps()[-20:]}
