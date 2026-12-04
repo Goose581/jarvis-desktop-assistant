@@ -214,6 +214,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
       <div class="top-actions">
         <span class="status-pill" id="connection-pill"><i class="dot"></i><span>CONNECTING</span></span>
         <span class="clock" id="clock">--:--:--</span>
+        <button class="icon-btn" id="retry-last" title="Retry last request">⟳</button>
         <button class="icon-btn" id="open-palette" title="Command palette · Ctrl+K">⌕</button>
         <button class="icon-btn" id="focus-mode" title="Focus mode">◱</button>
         <button class="icon-btn" id="cursor-shortcut" title="Cursor Companion · Ctrl+Shift+Space">✧</button>
@@ -407,8 +408,11 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   }
   async function sendMessage(text){
     const value=String(text||"").trim();if(!value||state.busy)return;
-    try{const result=await call("send_message",value);if(!result.ok)toast(result.error||"Could not send the message.");}
-    catch(error){toast(error.message);}
+    try{
+      const result=await call("send_message",value);
+      if(!result.ok)toast(result.error||"Could not send the message.");
+      else await call("save_composer_draft","");
+    }catch(error){toast(error.message);}
   }
   function setMeter(id,value){
     const numeric=Number(value);$(id).style.width=Number.isFinite(numeric)?Math.max(0,Math.min(100,numeric))+"%":"0%";
@@ -1102,7 +1106,8 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   $("copy-diagnostics").addEventListener("click",copyDiagnostics);$("open-log").addEventListener("click",()=>openLog("diagnostics-status"));$("admin-open-log").addEventListener("click",()=>openLog("admin-status"));
   $("save-window-size").addEventListener("click",async()=>{const r=await call("set_window_geometry",$("window-size").value);setStatus("display-status",r.ok?"Window size saved.":r.error);});
   $("save-scale").addEventListener("click",async()=>{const r=await call("set_ui_scale",Number($("scale-select").value));setStatus("display-status",r.ok?"Scale applied.":r.error);});
-  $("complete-setup").addEventListener("click",openSetupWizard);
+  $("open-setup-settings").addEventListener("click",openSetupWizard);
+  $("retry-last").addEventListener("click",async()=>{const r=await call("retry_last_message");if(!r.ok)toast(r.error);});
 
     $("clock").textContent="--:--:--";
   function tick(){const now=new Date();$("clock").textContent=now.toLocaleTimeString([], {hour12:false});}
