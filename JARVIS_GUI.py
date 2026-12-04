@@ -1284,7 +1284,7 @@ class JarvisApp:
                 elif kind == "system_telemetry":
                     self._telemetry_refreshing = False
                     try:
-                        self.telemetry_refresh_button.configure(state="normal", text="↻  Refresh readings")
+                        self.telemetry_refresh_button.configure(state="normal", text="↻")
                     except tk.TclError:
                         pass
                     values = payload if isinstance(payload, dict) else {}
@@ -2468,7 +2468,7 @@ class JarvisApp:
             return
         self._telemetry_refreshing = True
         try:
-            self.telemetry_refresh_button.configure(state="disabled", text="Refreshing…")
+            self.telemetry_refresh_button.configure(state="disabled", text="…")
         except tk.TclError:
             pass
 
