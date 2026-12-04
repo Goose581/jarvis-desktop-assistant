@@ -17,6 +17,7 @@ from typing import Any
 import JARVIS as assistant
 import jarvis_companion as companion
 import jarvis_memory as memory_store
+import jarvis_model_manager as model_manager
 import jarvis_workspace as workspace
 
 
@@ -99,6 +100,7 @@ class JarvisWebViewBridge:
         self.character_store = companion.CharacterProfileStore(data / "character_profiles.json")
         self.setup_store = companion.SetupStore(data / "setup_wizard.json")
         self.job_manager = companion.JobManager(data / "agent_jobs.json")
+        self.stopwatch = workspace.Stopwatch()
         self.admin_auth = companion.AdminAuth(data / "admin_auth.json")
         self._restore_latest_conversation()
         assistant.ui_message_callback = self._on_assistant_message
@@ -388,6 +390,8 @@ class JarvisWebViewBridge:
             return {"ok": False, "error": "The request could not be started. Please try again."}
 
     def clear_conversation(self) -> dict[str, Any]:
+        if self._busy:
+            return {"ok": False, "error": "Wait for the current response before clearing the conversation."}
         with self._lock:
             self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
             self.transcript = []
@@ -653,6 +657,136 @@ class JarvisWebViewBridge:
         except Exception as error:
             assistant.log_error("Could not load Owner Admin statistics from WebView2.", error)
             return {"ok": False, "error": "Admin statistics could not be loaded. See jarvis.log."}
+
+    def stopwatch_action(self, action: str) -> dict[str, Any]:
+        key = _safe_text(action, 16, "Stopwatch action").lower()
+        try:
+            if key == "start":
+                changed = self.stopwatch.start()
+            elif key == "stop":
+                changed = self.stopwatch.stop() > 0
+            elif key == "reset":
+                self.stopwatch.reset()
+                changed = True
+            elif key == "lap":
+                self.stopwatch.lap()
+                changed = True
+            else:
+                raise ValueError("Choose start, stop, reset or lap.")
+            return {"ok": True, "changed": bool(changed), "elapsed": self.stopwatch.elapsed(), "laps": self.stopwatch.laps()[-20:]}
+        except (ValueError, OSError) as error:
+            return {"ok": False, "error": str(error)}
+
+    def get_model_catalogue(self) -> list[dict[str, str]]:
+        return [dict(item) for item in model_manager.MODEL_CATALOGUE]
+
+    def pull_model(self, model: str) -> dict[str, Any]:
+        try:
+            name = model_manager.validate_model_tag(_safe_text(model, 100, "Model name"))
+            def report(progress: dict[str, Any]) -> None:
+                self._emit("model_pull_progress", progress)
+            installed = model_manager.pull_model(name, progress_callback=report, timeout=1800.0)
+            self._emit("model_pull_complete", {"model": installed, "ok": True})
+            return {"ok": True, "model": installed}
+        except Exception as error:
+            assistant.log_error("A model download from the WebView2 model manager failed.", error)
+            self._emit("model_pull_complete", {"model": str(model)[:100], "ok": False, "error": str(error)[:300]})
+            return {"ok": False, "error": str(error)[:500]}
+
+    def delete_model(self, model: str) -> dict[str, Any]:
+        try:
+            name = model_manager.validate_model_tag(_safe_text(model, 100, "Model name"))
+            if name.casefold() == assistant.get_model_name().casefold():
+                raise ValueError("Select a different model before deleting the currently active model.")
+            deleted = model_manager.delete_model(name)
+            return {"ok": True, "model": deleted}
+        except Exception as error:
+            assistant.log_error("A model delete request from the WebView2 model manager failed.", error)
+            return {"ok": False, "error": str(error)[:500]}
+
+    def create_reply_draft(self, source_text: str, tone: str = "polite", context: str = "") -> dict[str, Any]:
+        try:
+            prompt = companion.build_reply_prompt(
+                _safe_text(source_text, 5000, "Source text"),
+                _safe_text(tone, 40, "Tone") or "polite",
+                _safe_text(context, 2000, "Context"),
+            )
+            draft = assistant.generate_local_text(prompt, max_output_tokens=384)
+            return {"ok": True, "draft": draft[:12000]}
+        except Exception as error:
+            assistant.log_error("Could not create a local reply draft from WebView2.", error)
+            return {"ok": False, "error": str(error)[:500]}
+
+    def copy_to_clipboard(self, text: str) -> dict[str, Any]:
+        try:
+            import pyperclip
+            pyperclip.copy(_safe_text(text, 12000, "Clipboard text"))
+            return {"ok": True}
+        except Exception as error:
+            assistant.log_error("Could not copy WebView2 text to the Windows clipboard.", error)
+            return {"ok": False, "error": "Clipboard copy failed. Select the text and use Ctrl+C instead."}
+
+    def get_conversations(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return [
+                {"id": str(row.get("id", "")), "title": str(row.get("title", "Conversation"))[:64],
+                 "updated_at": str(row.get("updated_at", "")), "pinned": bool(row.get("pinned", False))}
+                for row in reversed(self.saved_conversations[-25:]) if isinstance(row, dict)
+            ]
+
+    def load_conversation(self, conversation_id: str) -> dict[str, Any]:
+        if self._busy:
+            return {"ok": False, "error": "Wait for the current response before restoring another conversation."}
+        key = _safe_text(conversation_id, 64, "Conversation ID")
+        with self._lock:
+            record = next((row for row in self.saved_conversations if row.get("id") == key), None)
+            if not record:
+                return {"ok": False, "error": "That conversation could not be found."}
+            history = record.get("history", [])
+            transcript = record.get("transcript", [])
+            self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
+            if isinstance(history, list):
+                self.history.extend(
+                    item for item in history[-MAX_HISTORY_MESSAGES:]
+                    if isinstance(item, dict) and item.get("role") in {"user", "assistant", "tool"}
+                    and isinstance(item.get("content", ""), str)
+                )
+            self.transcript = [
+                [item[0], item[1]] for item in transcript[-MAX_TRANSCRIPT_MESSAGES:]
+                if isinstance(item, list) and len(item) == 2
+                and item[0] in {"user", "assistant"} and isinstance(item[1], str)
+            ] if isinstance(transcript, list) else []
+            self.conversation_id = key
+        self._emit("conversation_loaded", {"transcript": self.transcript})
+        return {"ok": True}
+
+    def export_conversation(self) -> dict[str, Any]:
+        try:
+            import webview
+            if not self.window:
+                raise RuntimeError("The desktop window is not ready.")
+            selected = self.window.create_file_dialog(
+                webview.SAVE_DIALOG, save_filename="JARVIS-conversation.json",
+                file_types=("JSON files (*.json)",),
+            )
+            if not selected:
+                return {"ok": False, "cancelled": True}
+            destination = Path(selected[0] if isinstance(selected, (list, tuple)) else selected)
+            payload = {
+                "format": "jarvis-conversation", "format_version": 1,
+                "app_version": assistant.get_app_version(),
+                "conversation_id": self.conversation_id,
+                "exported_at": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+                "messages": [
+                    {"role": role, "content": text} for role, text in self.transcript
+                    if role in {"user", "assistant"} and text.strip()
+                ],
+            }
+            destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            return {"ok": True, "path": str(destination)}
+        except Exception as error:
+            assistant.log_error("Could not export a conversation from WebView2.", error)
+            return {"ok": False, "error": str(error)[:500]}
 
     def poll_due_reminders(self) -> None:
         while not self._closed.wait(20):
