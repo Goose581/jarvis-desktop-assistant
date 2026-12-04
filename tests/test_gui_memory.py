@@ -20,6 +20,7 @@ class GuiMemoryIntegrationTests(unittest.TestCase):
         self.app.history = [{"role": "system", "content": gui.SYSTEM_PROMPT}]
         self.app.events = queue.Queue()
         self.app.closing = False
+        self.app.character_store = CharacterProfileStore(self.data_dir / "character_profiles.json")
 
     def test_explicit_remember_command_saves_without_calling_ollama(self):
         with patch.object(gui.assistant, "user_data_dir", return_value=self.data_dir), \
