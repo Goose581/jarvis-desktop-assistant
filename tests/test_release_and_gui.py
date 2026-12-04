@@ -370,7 +370,7 @@ class GuiVisualDesignTests(unittest.TestCase):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn("def _add_rounded_surface(", source)
         self.assertIn("def _refresh_rounded_surfaces(", source)
-        self.assertIn("(self.chat_card, 14)", source)
+        self.assertIn("(self.chat_card, 16)", source)
         self.assertIn("self.header_gradient = tk.Canvas(", source)
         self.assertIn("self.hero_gradient = tk.Canvas(", source)
         self.assertIn("self.ambient_canvas = tk.Canvas(", source)
