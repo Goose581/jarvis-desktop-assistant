@@ -1270,6 +1270,7 @@ class JarvisApp:
         menu.add_command(label="Copy message", command=lambda value=text: self._copy_message(value))
         for widget in (lane, content, body):
             widget.bind("<Button-3>", lambda event, popup=menu: popup.tk_popup(event.x_root, event.y_root))
+        self._apply_theme_tree(row, THEMES[self.theme_name])
         if not self.closing:
             try:
                 self.root.after_idle(self._scroll_to_bottom)
