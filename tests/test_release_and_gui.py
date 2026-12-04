@@ -692,7 +692,7 @@ class V180BrandingRegressionTests(unittest.TestCase):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
         self.assertIn('Path("assets") / "jarvis.png"', source)
         self.assertIn("self.brand_logo_image = ImageTk.PhotoImage(logo)", source)
-        self.assertIn("self.topnav_button(navigation, \"Settings\", self.open_settings)", source)
+        self.assertIn('self._topnav_button(navigation, "Settings", self.open_settings)', source)
 
     def test_build_bundles_the_brand_logo_for_the_main_gui(self):
         build = (PROJECT_ROOT / "build_release.bat").read_text(encoding="utf-8")
