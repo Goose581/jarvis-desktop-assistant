@@ -578,7 +578,11 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
         case "conversation_cleared":$("messages").replaceChildren();appendMessage("assistant","Conversation cleared. Your notes and Memory Vault were left untouched.");toast("Current conversation cleared.");refreshConversations();break;
         case "conversation_loaded":$("messages").replaceChildren();(p.transcript||[]).forEach(row=>appendMessage(row[0],row[1]));toast("Conversation restored.");break;
         case "model_pull_progress":$("model-progress").textContent=(p.model||"Model")+": "+(p.status||"Working")+" — "+(p.percent||0)+"%";break;
-        case "model_pull_complete":$("model-progress").textContent=p.ok?"Installed "+p.model:(p.error||"Model download failed.");if(p.ok)refreshState();$("pull-model").disabled=false;break;
+        case "model_pull_complete":
+          $("model-progress").textContent=p.ok?"Installed "+p.model:(p.error||"Model download failed.");
+          $("pull-model").disabled=false;
+          if(p.ok){refreshState();refreshModelManager();}
+          break;
         case "reply_draft_complete":$("reply-status").textContent=p.ok?"Draft ready. Review it before copying.":p.error;if(p.ok)$("reply-draft").value=p.draft||"";break;
         case "onscreen_helper_complete":$("helper-status").textContent=p.ok?p.answer:p.error;break;
         case "ui_scale_changed":document.documentElement.style.zoom=String((p.percent||100)/100);$("scale-select").value=String(p.percent||100);break;
