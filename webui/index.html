@@ -542,61 +542,6 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
       });
     }catch(error){$("model-progress").textContent=error.message;}
   }
-  async function refreshConversations(){
-    try{
-      const rows=await call("get_conversations");
-      const options=rows.map(row=>({...row,label:(row.pinned?"★ ":"")+row.title+" · "+String(row.updated_at||"").slice(0,16).replace("T"," ")}));
-      fillSelect("conversation-select",options,"id","label");
-      if(!options.length){
-        const option=document.createElement("option");option.value="";option.textContent="No saved conversations";$("conversation-select").append(option);
-      }
-    }catch(error){$("conversation-status").textContent=error.message;}
-  }
-  async function refreshTasks(){
-    try{
-      const reminders=await call("get_reminders");$("reminder-list").replaceChildren();
-      if(!reminders.length){$("reminder-list").innerHTML='<div class="subtle">No active reminders.</div>';}
-      reminders.forEach(item=>{
-        const row=document.createElement("div");row.className="stack-row";
-        const info=document.createElement("div");const title=document.createElement("strong");title.textContent=item.title||"Reminder";
-        const small=document.createElement("small");small.textContent=item.due||"";
-        info.append(title,small);const button=document.createElement("button");button.className="danger-btn";button.textContent="Dismiss";
-        button.addEventListener("click",async()=>{const result=await call("dismiss_reminder",item.id);toast(result.ok?"Reminder dismissed.":result.error);refreshTasks();});
-        row.append(info,button);$("reminder-list").append(row);
-      });
-      const jobs=await call("get_jobs");$("job-list").replaceChildren();
-      if(!jobs.length)$("job-list").innerHTML='<div class="subtle">No jobs in the queue.</div>';
-      jobs.slice(0,8).forEach(job=>{
-        const row=document.createElement("div");row.className="stack-row";
-        const info=document.createElement("div");const title=document.createElement("strong");title.textContent=job.title;
-        const small=document.createElement("small");small.textContent=job.status+" · "+(job.progress||0)+"%";
-        info.append(title,small);const action=document.createElement("button");action.className="action-btn";
-        const op=job.status==="queued"?"start":job.status==="in_progress"?"review":job.status==="review"?"approve":"";
-        action.textContent=op==="start"?"Start":op==="review"?"Submit review":op==="approve"?"Approve":"View";
-        action.disabled=!op;
-        action.addEventListener("click",async()=>{
-          let value="";
-          if(op==="review"){value=prompt("Enter the result summary to submit for review:")||"";if(!value)return;}
-          const result=await call("update_job",job.id,op,value);toast(result.ok?"Job updated.":result.error);refreshTasks();
-        });
-        row.append(info,action);$("job-list").append(row);
-      });
-    }catch(error){toast(error.message);}
-  }
-  async function refreshMemories(query){
-    try{
-      const rows=await call("get_memories",query||"");$("memory-list").replaceChildren();
-      if(!rows.length)$("memory-list").innerHTML='<div class="subtle">No saved memories found.</div>';
-      rows.forEach(item=>{
-        const row=document.createElement("div");row.className="stack-row";
-        const info=document.createElement("div");const title=document.createElement("strong");title.textContent=item.content||"";
-        const small=document.createElement("small");small.textContent=item.category||"General";info.append(title,small);
-        const remove=document.createElement("button");remove.className="danger-btn";remove.textContent="Delete";
-        remove.addEventListener("click",async()=>{const result=await call("delete_memory",item.id);toast(result.ok?"Memory deleted.":result.error);refreshMemories($("memory-search").value);});
-        row.append(info,remove);$("memory-list").append(row);
-      });
-    }catch(error){toast(error.message);}
-  }
   async function refreshAdmin(){
     try{
       const status=await call("get_admin_status");
@@ -837,27 +782,6 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     if(!confirm("Permanently delete this saved conversation? Notes and Memory Vault entries are not affected."))return;
     const result=await call("delete_conversation",id);setStatus("conversation-status",result.ok?"Conversation deleted.":result.error);refreshConversations();
   }
-  async function refreshWorkspace(){
-    try{
-      const all=await call("get_workspace_catalogue");const cats=[...new Set(all.map(x=>x.category))].sort();
-      const current=$("workspace-category").value||"All categories";
-      fillSelect("workspace-category",[{category:"All categories"},...cats.map(category=>({category}))],"category","category",current);
-      renderWorkspace();
-    }catch(e){setStatus("workspace-output",e.message);}
-  }
-  async function renderWorkspace(){
-    try{
-      const rows=await call("get_workspace_catalogue",$("workspace-search").value,$("workspace-category").value||"All categories");
-      $("workspace-list").replaceChildren();
-      if(!rows.length)$("workspace-list").append(make("div","subtle","No tools match your search."));
-      rows.forEach(item=>{
-        const row=make("div","workspace-tool-row");const info=make("div");info.append(make("strong","",item.title),make("small","",item.category+" · "+item.description));
-        row.append(info,actionButton("Use example",()=>sendMessage(item.command||item.title)));
-        $("workspace-list").append(row);
-      });
-      setStatus("workspace-output",rows.length+" tool(s) shown. 45 tools are available across the local Workspace library.");
-    }catch(e){setStatus("workspace-output",e.message);}
-  }
   async function refreshTools(){
     await refreshModelManager();
     await refreshConversations();
@@ -985,14 +909,6 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
         $("job-list").append(row);
       });
     }catch(e){toast(e.message);}
-  }
-  async function addManualReminder(){
-    const title=prompt("Reminder title");if(!title)return;
-    const due=prompt("Local due date/time (YYYY-MM-DD HH:MM)",new Date(Date.now()+3600000).toISOString().slice(0,16).replace("T"," "));
-    if(!due)return;
-    try{const parsed=new Date(due.replace(" ","T"));if(Number.isNaN(parsed.getTime()))throw new Error("Enter a valid local date and time.");
-      const iso=parsed.toISOString();const r=await call("create_reminder_at",title,iso);toast(r.ok?"Reminder saved.":r.error);refreshTasks();}
-    catch(e){toast(e.message);}
   }
   async function refreshWorkspace(){
     try{
