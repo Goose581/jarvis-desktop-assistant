@@ -370,8 +370,11 @@ class DocumentLibrary:
     @staticmethod
     def read_file(file_path: str, *, max_chars: int = 12_000) -> str:
         try:
-            path = Path(_clean(file_path, "File path", 1_000)).expanduser().resolve(strict=True)
-            if not path.is_file() or path.is_symlink() or path.suffix.casefold() not in TEXT_EXTENSIONS:
+            candidate = Path(_clean(file_path, "File path", 1_000)).expanduser()
+            if candidate.is_symlink():
+                raise ValueError("Symbolic links are not accepted.")
+            path = candidate.resolve(strict=True)
+            if not path.is_file() or path.suffix.casefold() not in TEXT_EXTENSIONS:
                 raise ValueError("For safety, J.A.R.V.I.S. can read only regular TXT, Markdown, CSV, JSON and LOG files.")
             if path.stat().st_size > 80_000:
                 raise ValueError("That text file is larger than 80 KB. Select a smaller file.")
