@@ -1306,49 +1306,31 @@ def set_timer(seconds: float, label: str = "Timer") -> str:
 
     completion_message = f"Your {safe_label} has finished."
 
-    def announce_finished() -> None:
-        try:
-            speak(completion_message)
-        except Exception as error:
-            log_error("Timer completion announcement failed.", error)
-
     def finished() -> None:
-        # The countdown is complete now; remove it from the active list before
-        # the ten-second alarm runs so users can immediately create another.
+        # Remove the completed countdown before starting the alarm so another
+        # timer can be created immediately.
         with _timer_lock:
             timer = holder.get("timer")
             if timer is not None:
                 _active_timers.discard(timer)
 
-        # Timer callbacks run on a worker thread. Queue the visible message
-        # through the GUI callback rather than touching Tk from this thread.
-        callback = ui_message_callback
-        if callback is not None:
-            try:
-                callback(completion_message)
-            except Exception as error:
-                log_error("Could not display the timer completion message.", error)
-
+        # Use the same public message path as every other assistant response.
+        # It safely queues the message for Tk's main-thread event pump and
+        # avoids a separate callback path that could silently diverge.
         try:
-            # Respect the saved sound preference; failures are logged by
-            # play_timer_sound while disabled sound remains intentionally silent.
+            speak(completion_message)
+        except Exception as error:
+            log_error("Timer completion announcement failed.", error)
+
+        # Start the alarm independently of speech/UI delivery. The saved
+        # preference is still respected; playback failures are logged by the
+        # audio backend with the selected file and decoder error.
+        try:
             alarm_started = play_timer_sound()
+            if not alarm_started and timer_sound_enabled:
+                log_error("Timer completed but its alarm did not start; inspect the preceding audio playback error.")
         except Exception as error:
             log_error("Timer completion sound failed.", error)
-            alarm_started = False
-
-        if alarm_started:
-            # Keep speech from talking over the custom alarm. Announce once the
-            # bundled ten-second sound has finished playing.
-            announcement = threading.Timer(TIMER_SOUND_DURATION_SECONDS, announce_finished)
-            announcement.daemon = True
-            try:
-                announcement.start()
-            except RuntimeError as error:
-                log_error("Could not schedule the timer completion announcement.", error)
-                announce_finished()
-        else:
-            announce_finished()
 
     timer = threading.Timer(max(0.0, deadline - time.monotonic()), finished)
     timer.daemon = True
