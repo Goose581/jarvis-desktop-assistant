@@ -207,6 +207,76 @@ def _control_spotify_media_session(action: str) -> bool | None:
     return outcome.get("result")
 
 
+def get_spotify_now_playing() -> dict[str, Any]:
+    """Return the current Spotify track and playback state from its own SMTC session."""
+    if os.name != "nt":
+        return {"available": False, "error": "Now Playing is available on Windows only."}
+    if _MediaSessionManager is None:
+        return {"available": False, "error": "Windows media-session support is not installed."}
+
+    async def read_session() -> dict[str, Any]:
+        manager = await asyncio.wait_for(_MediaSessionManager.request_async(), timeout=5)
+        sessions = list(manager.get_sessions() or [])
+        candidates = [
+            session for session in sessions
+            if "spotify" in str(getattr(session, "source_app_user_model_id", "")).casefold()
+        ]
+        if not candidates:
+            return {"available": False, "error": "No Spotify playback session is available yet."}
+
+        selected = candidates[0]
+        status = "Unknown"
+        for session in candidates:
+            try:
+                info = session.get_playback_info()
+                if info is not None:
+                    raw_status = getattr(info.playback_status, "name", info.playback_status)
+                    candidate_status = str(raw_status).rsplit(".", 1)[-1].replace("MediaPlaybackStatus", "")
+                    if candidate_status:
+                        status = candidate_status
+                    if candidate_status.casefold().endswith("playing"):
+                        selected = session
+                        break
+            except Exception:
+                continue
+
+        properties = await asyncio.wait_for(selected.try_get_media_properties_async(), timeout=5)
+        if properties is None:
+            return {"available": False, "error": "Spotify has not provided track details yet."}
+        return {
+            "available": True,
+            "title": str(getattr(properties, "title", "") or "Unknown track")[:300],
+            "artist": str(getattr(properties, "artist", "") or "Unknown artist")[:300],
+            "album": str(getattr(properties, "album_title", "") or "")[:300],
+            "status": status[:40],
+        }
+
+    try:
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return asyncio.run(read_session())
+        outcome: dict[str, Any] = {}
+        failure: list[BaseException] = []
+
+        def worker() -> None:
+            try:
+                outcome["result"] = asyncio.run(read_session())
+            except BaseException as error:
+                failure.append(error)
+
+        thread = threading.Thread(target=worker, name="JARVIS-Spotify-NowPlaying", daemon=True)
+        thread.start()
+        thread.join(12)
+        if thread.is_alive():
+            raise TimeoutError("Spotify track information did not respond in time.")
+        if failure:
+            raise failure[0]
+        return outcome.get("result", {"available": False, "error": "Spotify track information is unavailable."})
+    except Exception as error:
+        return {"available": False, "error": f"Could not read Spotify track information: {error}"}
+
+
 def _send_media_key(action: str) -> None:
     """Legacy global media-key fallback for source environments without WinRT."""
     if action not in _MEDIA_KEYS:
@@ -541,3 +611,5 @@ def handle_spotify_command(user_input: str) -> str | None:
     if re.fullmatch(r"(?:please\s+)?open\s+(?:the\s+)?spotify\s*[.!?]*", text, flags=re.IGNORECASE):
         return open_spotify()
     return None
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

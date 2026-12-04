@@ -30,7 +30,7 @@ from pathlib import Path
 APP_EXE_NAME = "JARVIS.exe"
 RELEASE_ZIP_NAME = "JARVIS-Windows.zip"
 CHECKSUM_NAME = RELEASE_ZIP_NAME + ".sha256"
-USER_AGENT = "JARVIS-Windows-Updater/1.9.1"
+USER_AGENT = "JARVIS-Windows-Updater/2.0.0"
 MAX_DOWNLOAD_BYTES = 300 * 1024 * 1024
 MAX_ARCHIVE_FILES = 20000
 MAX_EXTRACTED_BYTES = 500 * 1024 * 1024
@@ -763,3 +763,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

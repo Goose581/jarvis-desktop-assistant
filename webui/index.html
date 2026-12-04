@@ -949,11 +949,19 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     }catch(e){setStatus("workspace-output",e.message);}
   }
   async function openSpotifyControls(){
-    const content=modal("Spotify Controls","Full Spotify remote. Volume controls affect Spotify's own Windows audio session only; media keys may go to the active media app.");
+    const content=modal("Spotify Controls","Control Spotify directly, see the current track and adjust Spotify-only volume without changing Windows master volume.");
     const status=make("div","status-text","Ready.");content.append(status);
+    const nowPlaying=make("div","spotify-now-playing");nowPlaying.style.cssText="margin:12px 0;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(120deg,rgba(27,91,132,.22),rgba(0,205,218,.08));";
+    const trackLabel=make("div","eyebrow","NOW PLAYING");
+    const trackTitle=make("strong","","No track information yet");trackTitle.style.cssText="display:block;font-size:15px;margin-top:6px;color:var(--text);";
+    const trackArtist=make("div","subtle","Start playback in Spotify to show track details.");
+    const trackAlbum=make("div","subtle","");
+    nowPlaying.append(trackLabel,trackTitle,trackArtist,trackAlbum);
+    content.append(nowPlaying);
+    const refreshTrack=actionButton("Refresh track",async()=>refreshNowPlaying());content.append(refreshTrack);
     const controls=make("div","modal-actions");
     for(const [label,action] of [["Open Spotify","open"],["Previous","previous"],["Play / Pause","play_pause"],["Next","next"]])
-      controls.append(actionButton(label,async()=>{const r=await call("spotify_action",action);status.textContent=r.result||r.error;}));
+      controls.append(actionButton(label,async()=>{const r=await call("spotify_action",action);status.textContent=r.result||r.error;await refreshNowPlaying();}));
     content.append(controls);
     addLabel(content,"Search Spotify");const search=addField(content,"spotify-query","Artist, track, album or playlist…");
     content.append(actionButton("Search",async()=>{const r=await call("spotify_action","search",search.value);status.textContent=r.result||r.error;}));
@@ -965,10 +973,11 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     volumeActions.append(actionButton("Set volume",async()=>{const r=await call("spotify_action","set_volume","",Number(range.value));status.textContent=r.result||r.error;refreshVolume();}));
     volumeActions.append(actionButton("Mute / Unmute",async()=>{const s=await call("get_spotify_volume_state");const r=await call("spotify_action",s.state&&s.state.muted?"unmute":"mute");status.textContent=r.result||r.error;refreshVolume();}));
     content.append(volumeActions);
+    async function refreshNowPlaying(){const r=await call("get_spotify_now_playing");const t=r.track||{};if(t.available){trackTitle.textContent=t.title||"Unknown track";trackArtist.textContent=(t.artist||"Unknown artist")+" · "+(t.status||"Unknown");trackAlbum.textContent=t.album||"";}else{trackTitle.textContent="Nothing playing";trackArtist.textContent=t.error||"Start playback in Spotify to show track details.";trackAlbum.textContent="";}}
     async function refreshVolume(){const r=await call("get_spotify_volume_state");if(r.ok&&r.state){range.value=String(r.state.volume);readout.textContent="Spotify volume "+r.state.volume+"% · "+(r.state.muted?"Muted":"Unmuted");}else readout.textContent="Start playback in Spotify to read its app volume.";}
     range.addEventListener("change",async()=>{const r=await call("spotify_action","set_volume","",Number(range.value));status.textContent=r.result||r.error;refreshVolume();});
-    await refreshVolume();
-    state.spotifyVolumeTimer=setInterval(()=>{if(!$("app-modal").classList.contains("hidden"))refreshVolume();},2500);
+    await Promise.all([refreshVolume(),refreshNowPlaying()]);
+    state.spotifyVolumeTimer=setInterval(()=>{if(!$("app-modal").classList.contains("hidden")){refreshVolume();refreshNowPlaying();}},2500);
   }
   async function openJobCentre(){
     const content=modal("Agent Job Centre","Manage the local job queue. Jobs require your review and approval and do not execute unattended.");
@@ -1118,3 +1127,5 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
 </script>
 </body>
 </html>
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

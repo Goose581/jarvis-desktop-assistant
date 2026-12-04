@@ -152,7 +152,8 @@ class TimerSoundTests(unittest.TestCase):
             PlaySound=fake_play,
         )
         with patch.dict("sys.modules", {"winsound": fake}), \
-             patch.object(jarvis, "timer_sound_enabled", True):
+             patch.object(jarvis, "timer_sound_enabled", True), \
+             patch.object(jarvis, "timer_sound_id", "classic"):
             self.assertTrue(jarvis.play_timer_sound())
         path, flags = fake_play.call_args.args
         self.assertTrue(path.endswith("jarvis_timer_alarm.wav"))
@@ -166,7 +167,8 @@ class TimerSoundTests(unittest.TestCase):
         fake_play = Mock(return_value=None)
         fake = SimpleNamespace(SND_FILENAME=2, SND_ASYNC=1, SND_NODEFAULT=4, SND_LOOP=8, PlaySound=fake_play)
         with patch.dict("sys.modules", {"winsound": fake}), \
-             patch.object(jarvis, "timer_sound_enabled", False):
+             patch.object(jarvis, "timer_sound_enabled", False), \
+             patch.object(jarvis, "timer_sound_id", "classic"):
             self.assertTrue(jarvis.play_timer_sound(force=True))
             jarvis.stop_timer_sound()
         fake_play.assert_any_call(None, 0)
@@ -361,6 +363,57 @@ class SpotifySessionControlTests(unittest.TestCase):
 
         self.assertIn("media session", message.lower())
         media_key.assert_not_called()
+
+    def test_now_playing_reads_metadata_from_spotify_session_only(self):
+        from types import SimpleNamespace
+
+        class Session:
+            def __init__(self, app_id, title, artist, status):
+                self.source_app_user_model_id = app_id
+                self._title = title
+                self._artist = artist
+                self._status = status
+
+            def get_playback_info(self):
+                return SimpleNamespace(playback_status=self._status)
+
+            async def try_get_media_properties_async(self):
+                return SimpleNamespace(title=self._title, artist=self._artist, album_title="Test album")
+
+        spotify_session = Session("SpotifyAB.SpotifyMusic!Spotify", "Test track", "Test artist", "PLAYING")
+        edge_session = Session("Microsoft.MicrosoftEdge!MSEdge", "Wrong track", "Wrong artist", "PLAYING")
+
+        class Manager:
+            @staticmethod
+            async def request_async():
+                return SimpleNamespace(get_sessions=lambda: [edge_session, spotify_session])
+
+        with patch.object(jarvis_spotify, "os") as fake_os, \
+             patch.object(jarvis_spotify, "_MediaSessionManager", Manager):
+            fake_os.name = "nt"
+            result = jarvis_spotify.get_spotify_now_playing()
+
+        self.assertTrue(result["available"])
+        self.assertEqual(result["title"], "Test track")
+        self.assertEqual(result["artist"], "Test artist")
+        self.assertEqual(result["album"], "Test album")
+        self.assertEqual(result["status"], "PLAYING")
+
+    def test_now_playing_reports_when_spotify_has_no_media_session(self):
+        from types import SimpleNamespace
+
+        class Manager:
+            @staticmethod
+            async def request_async():
+                return SimpleNamespace(get_sessions=lambda: [])
+
+        with patch.object(jarvis_spotify, "os") as fake_os, \
+             patch.object(jarvis_spotify, "_MediaSessionManager", Manager):
+            fake_os.name = "nt"
+            result = jarvis_spotify.get_spotify_now_playing()
+
+        self.assertFalse(result["available"])
+        self.assertIn("No Spotify", result["error"])
 
 
 class CalculatorTests(unittest.TestCase):
@@ -1450,3 +1503,5 @@ class UpdaterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

@@ -1,3 +1,15 @@
+## v2.0.0 — WebView2 Command Centre, local controls and Spotify Now Playing
+
+- Promote the Chromium-rendered WebView2 Command Centre to the default interface, with the established Tk interface retained as a recovery route.
+- Keep the midnight-navy, J.A.R.V.I.S. blue and turquoise glass-tech identity; retain the Python assistant backend and local user-data stores.
+- Bring the 45 Workspace tools, Memory Vault, Quick Notes, conversation history, reminders, timer/alarm settings, Voice Studio, model manager and Companion workflows into the modern interface.
+- Route countdown commands through deterministic Python parsing before Ollama, and control Spotify through its own Windows media session.
+- Add a Spotify Now Playing panel showing the current track, artist, album and playback state, refreshed while Spotify controls are open.
+- Keep Spotify-only volume separate from Windows master volume; no Spotify API credentials are required for local transport controls.
+- Isolate timer sound regression tests from the real user's selected alarm so a custom MP3 preference cannot make a bundled-WAV unit test fail.
+- Add regression coverage for Spotify session metadata selection, empty-session handling and the WebView bridge.
+- Align application, launcher, installer, build and Windows CI artifact versions at v2.0.0.
+
 ## v1.9.1 — Local timers and Spotify controls
 
 - Route timer commands through deterministic Python parsing before any Ollama processing.
@@ -101,3 +113,5 @@
 - Kept Spotify opening, search, play/pause, next and previous controls.
 - Added tests for audio-session filtering, COM lifecycle, percentage validation/clamping, slider wiring, command routing, tool schema and packaging.
 - Documented that a Spotify audio session may not appear until playback starts.
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

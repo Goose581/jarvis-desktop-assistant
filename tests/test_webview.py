@@ -50,6 +50,14 @@ class WebViewValidationTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("Please choose", result["error"])
 
+    def test_spotify_now_playing_bridge_returns_track_metadata(self):
+        bridge = self._bridge_stub()
+        expected = {"available": True, "title": "Test track", "artist": "Test artist", "album": "Test album", "status": "PLAYING"}
+        with patch("jarvis_spotify.get_spotify_now_playing", return_value=expected):
+            result = jarvis_webview.JarvisWebViewBridge.get_spotify_now_playing(bridge)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["track"], expected)
+
     def test_speech_voice_enumeration_is_a_separate_action(self):
         bridge = self._bridge_stub()
         with patch.object(
@@ -82,6 +90,21 @@ class WebViewValidationTests(unittest.TestCase):
         self.assertNotIn("fonts.googleapis.com", html)
         self.assertNotIn("unpkg.com", html)
 
+    def test_inline_script_uses_a_per_launch_csp_nonce(self):
+        html_path = Path(__file__).resolve().parents[1] / "webui" / "index.html"
+        html = html_path.read_text(encoding="utf-8")
+        with patch.object(jarvis_webview.secrets, "token_urlsafe", return_value="test-nonce"):
+            secured = jarvis_webview._apply_script_nonce(html)
+        self.assertIn("script-src 'self' 'nonce-test-nonce';", secured)
+        self.assertIn('<script nonce="test-nonce">', secured)
+        self.assertNotIn("script-src 'self' 'unsafe-inline';", secured)
+
+    def test_spotify_now_playing_panel_is_part_of_the_controls(self):
+        html_path = Path(__file__).resolve().parents[1] / "webui" / "index.html"
+        html = html_path.read_text(encoding="utf-8")
+        self.assertIn('call("get_spotify_now_playing")', html)
+        self.assertIn("NOW PLAYING", html)
+        self.assertIn("refreshNowPlaying", html)
 
     def test_initial_state_loads_when_ollama_is_offline(self):
         bridge = self._bridge_stub()
@@ -183,3 +206,5 @@ class WebViewValidationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

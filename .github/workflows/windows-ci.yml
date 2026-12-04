@@ -54,11 +54,11 @@ jobs:
         run: .\build_release.bat
         shell: cmd
 
-      - name: Upload v1.9.1 Windows packages
+      - name: Upload v2.0.0 Windows packages
         if: matrix.python-version == '3.13' && success()
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-v1.9.1-Windows
+          name: JARVIS-v2.0.0-Windows
           # The update ZIP already contains dist/JARVIS; do not upload the unpacked
           # app a second time. Keep only the installer and update package.
           path: |
@@ -67,3 +67,5 @@ jobs:
             output/JARVIS-Setup.exe
           if-no-files-found: error
           retention-days: 30
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

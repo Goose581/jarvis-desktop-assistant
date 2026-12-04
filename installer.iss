@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "1.9.1"
+  #define MyAppVersion "2.0.0"
 #endif
 #define MyAppName "J.A.R.V.I.S."
 
@@ -57,3 +57,5 @@ begin
       Result := (ResultCode = 0);
   end;
 end;
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

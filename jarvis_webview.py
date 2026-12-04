@@ -11,6 +11,7 @@ import datetime as dt
 import io
 import json
 import os
+import secrets
 import threading
 import time
 from pathlib import Path
@@ -50,6 +51,16 @@ def _safe_text(value: Any, limit: int, label: str) -> str:
     if len(text) > limit:
         raise ValueError(f"{label} must be no longer than {limit} characters.")
     return text
+
+
+def _apply_script_nonce(html: str) -> str:
+    """Replace the broad inline-script CSP allowance with a per-launch nonce."""
+    csp_marker = "script-src 'self' 'unsafe-inline';"
+    if html.count(csp_marker) != 1 or html.count("<script>") != 1:
+        raise ValueError("The bundled interface must contain one known inline script and CSP policy.")
+    nonce = secrets.token_urlsafe(18)
+    secured = html.replace(csp_marker, f"script-src 'self' 'nonce-{nonce}';", 1)
+    return secured.replace("<script>", f'<script nonce="{nonce}">', 1)
 
 
 def read_cpu_percent(sample_seconds: float = 0.12) -> str:
@@ -781,6 +792,15 @@ class JarvisWebViewBridge:
         except Exception as error:
             return {"ok": False, "error": str(error)}
 
+    def get_spotify_now_playing(self) -> dict[str, Any]:
+        try:
+            import jarvis_spotify
+            track = jarvis_spotify.get_spotify_now_playing()
+            return {"ok": bool(track.get("available")), "track": track}
+        except Exception as error:
+            assistant.log_error("Could not read Spotify Now Playing in the WebView2 interface.", error)
+            return {"ok": False, "track": {"available": False, "error": str(error)[:300]}}
+
     def open_mood_music(self, mood: str) -> dict[str, Any]:
         try:
             query = companion.mood_search_query(_safe_text(mood, 40, "Mood"))
@@ -1406,7 +1426,7 @@ def main() -> None:
     html_path = Path(assistant.resource_path(Path("webui") / "index.html"))
     if not html_path.is_file():
         raise FileNotFoundError("The bundled WebView2 interface is missing: " + str(html_path))
-    html = html_path.read_text(encoding="utf-8")
+    html = _apply_script_nonce(html_path.read_text(encoding="utf-8"))
     bridge = JarvisWebViewBridge()
     settings = assistant.load_settings()
     width, height = 1360, 860
@@ -1437,3 +1457,5 @@ def main() -> None:
         webview.start(gui="edgechromium", debug=False)
     finally:
         bridge.on_closed()
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

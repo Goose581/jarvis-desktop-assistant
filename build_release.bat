@@ -3,7 +3,7 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 
 REM Keep this version in sync with APP_VERSION in JARVIS.py.
-set "APP_VERSION=1.9.1"
+set "APP_VERSION=2.0.0"
 set "PYTHON=.venv\Scripts\python.exe"
 set "BUILD_LOG=%~dp0build.log"
 set "BUILD_STAGE=initial checks"
@@ -165,3 +165,5 @@ echo Fix the reported step before publishing this version.
 echo You can send build.log to ChatGPT for help.
 if not defined CI pause
 exit /b 1
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]
