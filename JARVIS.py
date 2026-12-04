@@ -2058,7 +2058,7 @@ OLLAMA_TOOL_SCHEMAS: list[dict[str, Any]] = [
     _ollama_tool("type_text", "Paste the exact supplied text into the currently focused application.",
                  {"text": {"type": "string", "description": "The complete exact text to paste."}}, ("text",)),
     _ollama_tool("cancel_timers", "Cancel all active timers.", {}),
-    _ollama_tool("workspace_action", "Use one of J.A.R.V.I.S.'s 25 deterministic Workspace utilities. Pass the user's action as a concise command, preserving any exact text or values.",
+    _ollama_tool("workspace_action", "Use one of J.A.R.V.I.S.'s 45 deterministic Workspace utilities. Pass the user's action as a concise command, preserving any exact text or values.",
                  {"command": {"type": "string", "description": "A Workspace command such as 'Convert 5 miles to km', 'Generate a UUID', or 'List my tasks'."}}, ("command",)),
     _ollama_tool("spotify_control", "Control Spotify: open, play/pause, skip tracks, search, set or adjust Spotify-only volume, check volume, or mute/unmute Spotify. Volume changes use Spotify's own Windows audio session and never change the system master volume or other apps.",
                  {"action": {"type": "string", "description": "One of open, play_pause, next, previous, search, get_volume, set_volume, volume_up, volume_down, mute or unmute."}, "query": {"type": "string", "description": "Optional music search phrase. Required when action is search."}, "level": {"type": "number", "description": "Optional Spotify volume percentage (0-100) for set_volume, or adjustment amount for volume_up/volume_down."}}, ("action",)),
