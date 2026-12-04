@@ -87,6 +87,14 @@ class WebViewValidationTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(manager.add.call_args.args[0], "Check the build")
 
+    def test_cursor_companion_close_resets_its_window_reference(self):
+        bridge = self._bridge_stub()
+        bridge.cursor_window = Mock()
+        bridge._cursor_visible = True
+        jarvis_webview.JarvisWebViewBridge._on_cursor_window_closed(bridge)
+        self.assertIsNone(bridge.cursor_window)
+        self.assertFalse(bridge._cursor_visible)
+
     def test_cursor_companion_can_hide_and_show_again(self):
         bridge = self._bridge_stub()
         bridge.cursor_window = Mock()
