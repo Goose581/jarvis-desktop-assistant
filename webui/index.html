@@ -689,10 +689,15 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   function setStatus(id,message){const el=$(id);if(el)el.textContent=String(message||"");}
   function make(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=String(text);return el;}
   function modal(title,subtitle){
+    if(!$("app-modal").classList.contains("hidden"))closeModal();
     $("modal-title").textContent=title;$("modal-subtitle").textContent=subtitle||"";
     $("modal-content").replaceChildren();$("app-modal").classList.remove("hidden");return $("modal-content");
   }
   function closeModal(){
+    if(state.visualCrop&&state.apiReady){
+      state.visualCrop=null;
+      call("cancel_visual_capture").catch(()=>{});
+    }
     $("app-modal").classList.add("hidden");$("modal-content").replaceChildren();
     if(state.spotifyVolumeTimer){clearInterval(state.spotifyVolumeTimer);state.spotifyVolumeTimer=null;}
   }
