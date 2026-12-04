@@ -141,6 +141,7 @@ def load_settings() -> dict[str, Any]:
         "model": DEFAULT_MODEL,
         "num_ctx": DEFAULT_NUM_CTX,
         "window_geometry": "1360x860",
+        "ui_scale_percent": 100,
         "theme": "midnight",
         "timer_sound_enabled": True,
         "timer_sound_id": "classic",
@@ -181,6 +182,9 @@ def load_settings() -> dict[str, Any]:
             geometry = raw.get("window_geometry")
             if _valid_window_geometry(geometry):
                 defaults["window_geometry"] = geometry.strip()
+            ui_scale = raw.get("ui_scale_percent", 100)
+            if isinstance(ui_scale, int) and not isinstance(ui_scale, bool) and 75 <= ui_scale <= 200:
+                defaults["ui_scale_percent"] = ui_scale
             theme = raw.get("theme", "midnight")
             if isinstance(theme, str) and theme in SUPPORTED_THEMES:
                 defaults["theme"] = theme
@@ -199,7 +203,7 @@ def load_settings() -> dict[str, Any]:
 
 def save_settings(**changes: Any) -> None:
     """Validate and atomically save supported preferences, without write races."""
-    allowed = {"voice_enabled", "voice_id", "voice_rate", "model", "num_ctx", "window_geometry", "theme", "timer_sound_enabled", "timer_sound_id"}
+    allowed = {"voice_enabled", "voice_id", "voice_rate", "model", "num_ctx", "window_geometry", "ui_scale_percent", "theme", "timer_sound_enabled", "timer_sound_id"}
     unknown = set(changes) - allowed
     if unknown:
         raise ValueError(f"Unsupported settings: {', '.join(sorted(unknown))}")
@@ -225,6 +229,10 @@ def save_settings(**changes: Any) -> None:
             raise ValueError(f"Context length must be one of: {choices}.")
     if "window_geometry" in changes and not _valid_window_geometry(changes["window_geometry"]):
         raise ValueError("The saved window size is invalid.")
+    if "ui_scale_percent" in changes:
+        scale = changes["ui_scale_percent"]
+        if isinstance(scale, bool) or not isinstance(scale, int) or not 75 <= scale <= 200:
+            raise ValueError("Interface scaling must be a whole number from 75% to 200%.")
     if "theme" in changes and changes["theme"] not in SUPPORTED_THEMES:
         raise ValueError(f"Theme must be one of: {', '.join(SUPPORTED_THEMES)}.")
 
