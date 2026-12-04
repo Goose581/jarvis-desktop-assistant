@@ -4519,6 +4519,18 @@ def main() -> None:
                 "The WebView2 desktop interface could not start; falling back to the classic Tk interface.",
                 error,
             )
+            try:
+                import ctypes
+                if os.name == "nt":
+                    ctypes.windll.user32.MessageBoxW(
+                        None,
+                        "The modern J.A.R.V.I.S. interface could not start, so the classic interface will open instead.\\n\\n"
+                        "Check that Microsoft Edge WebView2 Runtime is installed. Details are in jarvis.log.",
+                        "J.A.R.V.I.S. — Interface fallback",
+                        0x30,
+                    )
+            except Exception:
+                pass
 
     try:
         root = tk.Tk()
