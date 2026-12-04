@@ -25,6 +25,7 @@ except ImportError:  # Keep source-mode startup resilient if Pillow is unavailab
 import JARVIS as assistant
 import jarvis_workspace as workspace
 import jarvis_model_manager as model_manager
+import jarvis_memory as memory_store
 
 
 # Dark navy interface with a teal accent.
@@ -1060,12 +1061,19 @@ class JarvisApp:
                          font=("Segoe UI", 8), anchor="w", wraplength=680).pack(anchor="w", pady=(7, 0))
             action(panel, "Manage reminders", self.open_reminders_manager, True)
         elif view_name == "knowledge":
-            heading("Knowledge Base", "Your local reference points are Quick Notes, saved conversations and the searchable Workspace tool catalogue.")
+            heading("Knowledge Base", "Your local reference points: user-approved long-term memory, Quick Notes, saved conversations and Workspace tools.")
             try:
                 notes = workspace.SnippetManager().list()
             except Exception as error:
                 assistant.log_error("Could not list Quick Notes for the Knowledge page.", error)
                 notes = []
+            try:
+                memories = memory_store.MemoryVault(assistant.user_data_dir() / "memory_vault.json").list()
+            except Exception as error:
+                assistant.log_error("Could not list Memory Vault entries for the Knowledge page.", error)
+                memories = []
+            panel = card("Memory Vault", f"{len(memories)} saved memory item(s) · {sum(1 for item in memories if item.get('pinned'))} pinned. Relevant memories can be used in future conversations.")
+            action(panel, "Manage Memory Vault", self.open_memory_vault, True)
             panel = card("Quick Notes", f"{len(notes)} note(s) stored locally on this PC.")
             for item in notes[:5]:
                 name = str(item.get("name", "Untitled note")) if isinstance(item, dict) else str(item)
@@ -1645,6 +1653,7 @@ class JarvisApp:
                     self.busy = False
                     self.send_button.configure(state="normal", text="Send  ➤")
                     self.status_label.configure(text="Enter to send  •  Shift + Enter for a new line", fg=MUTED)
+                    self._save_conversation()
                 elif kind == "system_telemetry":
                     self._telemetry_refreshing = False
                     try:
@@ -1796,12 +1805,30 @@ class JarvisApp:
             self.status_label.configure(text="J.A.R.V.I.S. could not start the request. Please try again.", fg=ERROR)
 
     def _run_request(self, user_text: str) -> None:
+        """Run a request with short-lived, relevant user-approved memory context."""
+        working_history = list(self.history)
+        memory_context_message: dict[str, str] | None = None
         try:
-            assistant.process_user_request(user_text, self.history)
+            try:
+                vault = memory_store.MemoryVault(assistant.user_data_dir() / "memory_vault.json")
+                memory_context = vault.context_for(user_text)
+            except Exception as memory_error:
+                assistant.log_error("Could not load the local Memory Vault context.", memory_error)
+                memory_context = ""
+            if memory_context:
+                memory_context_message = {"role": "system", "content": memory_context}
+                insert_at = 1 if working_history and working_history[0].get("role") == "system" else 0
+                working_history.insert(insert_at, memory_context_message)
+            assistant.process_user_request(user_text, working_history)
         except Exception as error:
             assistant.log_error("Unexpected assistant request error.", error)
             self.queue_assistant_message(f"Something went wrong. Details were saved to {assistant.user_data_dir() / 'jarvis.log'}.")
         finally:
+            # Memory context is injected only for this request, not copied into
+            # saved chat transcripts or future Ollama history.
+            if memory_context_message is not None:
+                working_history[:] = [item for item in working_history if item is not memory_context_message]
+            self.history[:] = working_history
             self.events.put(("done", None))
 
     def _diagnostics_text(self) -> str:
@@ -1821,6 +1848,7 @@ class JarvisApp:
             f"Memory usage: {getattr(self, 'system_telemetry', {}).get('memory', 'Unavailable')}",
             f"System drive: {getattr(self, 'system_telemetry', {}).get('disk', 'Unavailable')}",
             f"Active timers: {assistant.get_active_timer_count()}",
+            f"Saved Memory Vault entries: {len(memory_store.MemoryVault(assistant.user_data_dir() / 'memory_vault.json').list())}",
             f"Voice output setting: {'Enabled' if assistant.voice_enabled else 'Disabled'}",
             f"Telemetry last updated: {getattr(self, 'system_telemetry_updated_at', 'Not yet updated')}",
             f"Log file: {log_path}",
@@ -2144,6 +2172,7 @@ class JarvisApp:
             ("New conversation", self.clear_chat),
             ("Conversation history", self.open_conversation_history),
             ("Quick Notes", self.open_notes_manager),
+            ("Memory Vault", self.open_memory_vault),
             ("Reminders", self.open_reminders_manager),
             ("Explore Workspace", lambda: self.open_workspace(focus_search=True)),
             ("System diagnostics", self.open_diagnostics),
@@ -2179,6 +2208,166 @@ class JarvisApp:
         render()
         self._apply_theme_tree(window, THEMES[self.theme_name])
         entry.focus_set()
+
+    def open_memory_vault(self) -> None:
+        """Manage explicit long-term memories that stay local and can be edited or removed."""
+        vault = memory_store.MemoryVault(assistant.user_data_dir() / "memory_vault.json")
+        window = tk.Toplevel(self.root)
+        window.title("J.A.R.V.I.S. — Memory Vault")
+        window.geometry("900x620")
+        window.minsize(700, 480)
+        window.configure(bg=BG)
+        window.transient(self.root)
+        window.grid_columnconfigure(0, weight=1)
+        window.grid_rowconfigure(1, weight=1)
+
+        tk.Label(window, text="MEMORY VAULT  ·  STORED LOCALLY", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w", padx=18, pady=(16, 4))
+        tk.Label(
+            window,
+            text="Only items you save here are remembered. Pinned items are always included; other items are added to future chats when relevant.",
+            bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=820, justify="left",
+        ).grid(row=0, column=0, sticky="w", padx=18, pady=(36, 10))
+
+        body = tk.Frame(window, bg=BG)
+        body.grid(row=1, column=0, sticky="nsew", padx=18, pady=(0, 10))
+        body.grid_columnconfigure(0, weight=1, minsize=235)
+        body.grid_columnconfigure(1, weight=2)
+        body.grid_rowconfigure(1, weight=1)
+
+        search_var = tk.StringVar()
+        search_entry = tk.Entry(
+            body, textvariable=search_var, bg=PANEL_LIGHT, fg=TEXT,
+            insertbackground=ACCENT, relief="flat", font=("Segoe UI", 9),
+        )
+        search_entry.grid(row=0, column=0, sticky="ew", padx=(0, 12), pady=(0, 8), ipady=7)
+
+        listing = tk.Listbox(
+            body, bg=PANEL, fg=TEXT, selectbackground=BLUE_DARK, selectforeground=TEXT,
+            relief="flat", highlightthickness=1, highlightbackground=BORDER,
+            font=("Segoe UI", 9), activestyle="none",
+        )
+        listing.grid(row=1, column=0, sticky="nsew", padx=(0, 12))
+        editor_panel = tk.Frame(body, bg=BG)
+        editor_panel.grid(row=0, column=1, rowspan=2, sticky="nsew")
+        editor_panel.grid_columnconfigure(0, weight=1)
+        tk.Label(editor_panel, text="CATEGORY", bg=BG, fg=MUTED,
+                 font=("Segoe UI", 7, "bold")).grid(row=0, column=0, sticky="w", pady=(0, 4))
+        category_var = tk.StringVar(value="General")
+        category_entry = tk.Entry(
+            editor_panel, textvariable=category_var, bg=PANEL_LIGHT, fg=TEXT,
+            insertbackground=ACCENT, relief="flat", font=("Segoe UI", 9),
+        )
+        category_entry.grid(row=1, column=0, sticky="ew", pady=(0, 10), ipady=6)
+        tk.Label(editor_panel, text="MEMORY", bg=BG, fg=MUTED,
+                 font=("Segoe UI", 7, "bold")).grid(row=2, column=0, sticky="w", pady=(0, 4))
+        editor = tk.Text(
+            editor_panel, bg=PANEL_LIGHT, fg=TEXT, insertbackground=ACCENT,
+            wrap="word", relief="flat", font=("Segoe UI", 10), padx=10, pady=10,
+            height=12,
+        )
+        editor.grid(row=3, column=0, sticky="nsew")
+        editor_panel.grid_rowconfigure(3, weight=1)
+        pinned_var = tk.BooleanVar(value=False)
+        tk.Checkbutton(
+            editor_panel, text="Pin this memory (always include it)",
+            variable=pinned_var, bg=BG, fg=TEXT, activebackground=BG,
+            activeforeground=ACCENT, selectcolor=PANEL, font=("Segoe UI", 8),
+            bd=0, highlightthickness=0,
+        ).grid(row=4, column=0, sticky="w", pady=(8, 0))
+
+        records: list[dict[str, Any]] = []
+        selected_id: str | None = None
+
+        def refresh(select_id: str | None = None) -> None:
+            nonlocal selected_id
+            query = search_var.get().strip()
+            records[:] = vault.search(query, limit=MAX_DISPLAY_MESSAGES) if query else vault.list()
+            listing.delete(0, "end")
+            for item in records:
+                marker = "★ " if item.get("pinned") else ""
+                preview = " ".join(str(item.get("content", "")).split())
+                listing.insert("end", f"{marker}[{item.get('category', 'General')}] {preview[:42]}")
+            if select_id:
+                for index, item in enumerate(records):
+                    if item["id"] == select_id:
+                        listing.selection_set(index)
+                        listing.activate(index)
+                        load_selected()
+                        return
+            selected_id = None
+
+        def load_selected(_event=None) -> None:
+            nonlocal selected_id
+            selection = listing.curselection()
+            if not selection or selection[0] >= len(records):
+                return
+            item = records[selection[0]]
+            selected_id = str(item["id"])
+            category_var.set(str(item.get("category", "General")))
+            editor.delete("1.0", "end")
+            editor.insert("1.0", str(item.get("content", "")))
+            pinned_var.set(bool(item.get("pinned", False)))
+            status.configure(text="Memory selected. Edit it and save changes.", fg=MUTED)
+
+        def new_memory() -> None:
+            nonlocal selected_id
+            selected_id = None
+            listing.selection_clear(0, "end")
+            category_var.set("General")
+            editor.delete("1.0", "end")
+            pinned_var.set(False)
+            editor.focus_set()
+            status.configure(text="New memory · nothing is stored until you save it.", fg=ACCENT)
+
+        def save_memory() -> None:
+            nonlocal selected_id
+            content = editor.get("1.0", "end-1c").strip()
+            try:
+                if selected_id:
+                    saved = vault.update(
+                        selected_id, content, category_var.get() or "General", pinned_var.get(),
+                    )
+                    if saved is None:
+                        saved = vault.add(content, category_var.get() or "General", pinned_var.get())
+                else:
+                    saved = vault.add(content, category_var.get() or "General", pinned_var.get())
+                selected_id = str(saved["id"])
+                refresh(selected_id)
+                status.configure(text="Memory saved on this PC. Relevant chats can now use it.", fg=SUCCESS)
+            except (OSError, ValueError) as error:
+                messagebox.showerror("Could not save memory", str(error), parent=window)
+
+        def delete_memory() -> None:
+            nonlocal selected_id
+            if not selected_id:
+                status.configure(text="Select a saved memory to delete.", fg=MUTED)
+                return
+            if not messagebox.askyesno("Delete memory", "Delete this saved memory from this PC?", parent=window):
+                return
+            if vault.delete(selected_id):
+                new_memory()
+                refresh()
+                status.configure(text="Memory deleted from this PC.", fg=SUCCESS)
+
+        listing.bind("<<ListboxSelect>>", load_selected)
+        search_var.trace_add("write", lambda *_args: refresh())
+        buttons = tk.Frame(window, bg=BG)
+        buttons.grid(row=2, column=0, sticky="ew", padx=18, pady=(0, 8))
+        tk.Button(buttons, text="New", command=new_memory, bg=PANEL_LIGHT, fg=TEXT,
+                  relief="flat", bd=0, padx=12, pady=8).pack(side="left")
+        tk.Button(buttons, text="Delete", command=delete_memory, bg=PANEL_LIGHT, fg=TEXT,
+                  relief="flat", bd=0, padx=12, pady=8).pack(side="left", padx=(7, 0))
+        tk.Button(buttons, text="Save memory", command=save_memory, bg=ACCENT, fg="#06202C",
+                  relief="flat", bd=0, padx=14, pady=8).pack(side="right")
+        status = tk.Label(
+            window, text="Memory stays local. Nothing is saved automatically from your conversations.",
+            bg=BG, fg=MUTED, font=("Segoe UI", 8),
+        )
+        status.grid(row=3, column=0, sticky="w", padx=18, pady=(0, 14))
+        refresh()
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+        search_entry.focus_set()
 
     def open_notes_manager(self) -> None:
         """Manage persistent local text notes using the existing snippet store."""
