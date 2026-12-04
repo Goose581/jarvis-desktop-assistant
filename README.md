@@ -117,7 +117,7 @@ The desktop interface now supports six switchable palettes (Midnight Blue, Arcti
 
 ## Draft v1.9.0 development
 
-The current GUI redesign branch adds a three-panel command interface with left-side navigation, a central Ollama chat workspace and a right-side panel showing real Windows telemetry. The Knowledge Base includes a **Memory Vault**: save only the facts and preferences you choose, organise them by category, pin important items, search, edit or delete them. Pinned notes and notes relevant to a prompt can be supplied to the local model for that request. Memory context is temporary and is not copied into saved conversation history; all vault data remains in the per-user J.A.R.V.I.S. data folder.
+The current GUI redesign branch adds a three-panel command interface with left-side navigation, a central Ollama chat workspace and a right-side panel showing real Windows telemetry. The Knowledge Base includes a **Memory Vault**: save only the facts and preferences you choose, organise them by category, pin important items, search, edit or delete them. Pinned notes and notes relevant to a prompt can be supplied to the local model for that request. Memory context is temporary and is not copied into saved conversation history; all vault data remains in the per-user J.A.R.V.I.S. data folder. You can also say or type **“Remember that …”** to save a note, then ask **“What do you remember about me?”** to review saved entries. Nothing is extracted automatically from ordinary chats.
 
 The redesigned interface and Memory Vault are in an open draft pull request and are not part of a published release yet.
 
