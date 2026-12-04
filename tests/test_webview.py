@@ -50,6 +50,18 @@ class WebViewValidationTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("Please choose", result["error"])
 
+    def test_speech_voice_enumeration_is_a_separate_action(self):
+        bridge = self._bridge_stub()
+        with patch.object(
+            jarvis_webview.assistant,
+            "list_speech_voices",
+            return_value=[{"id": "voice-1", "name": "Test voice"}],
+        ) as enumerate_voices:
+            result = jarvis_webview.JarvisWebViewBridge.get_speech_voices(bridge)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["voices"], [{"id": "voice-1", "name": "Test voice"}])
+        enumerate_voices.assert_called_once()
+
     def test_voice_toggle_requires_boolean(self):
         bridge = self._bridge_stub()
         result = jarvis_webview.JarvisWebViewBridge.set_voice_enabled(bridge, "yes")
@@ -90,7 +102,7 @@ class WebViewValidationTests(unittest.TestCase):
             patch.object(jarvis_webview.workspace, "system_health", return_value={}),
             patch.object(jarvis_webview.workspace, "ReminderManager", return_value=reminders),
             patch.object(jarvis_webview.assistant, "list_timer_alarm_sounds", return_value=[]),
-            patch.object(jarvis_webview.assistant, "list_speech_voices", return_value=[]),
+            patch.object(jarvis_webview.assistant, "list_speech_voices") as enumerate_voices,
             patch.object(jarvis_webview.assistant, "get_installed_ollama_models", side_effect=RuntimeError("Ollama offline")),
             patch.object(jarvis_webview.assistant, "get_app_version", return_value="1.9.0"),
             patch.object(jarvis_webview.assistant, "get_model_name", return_value="gemma4:e2b"),
@@ -102,6 +114,7 @@ class WebViewValidationTests(unittest.TestCase):
         self.assertFalse(result["online"])
         self.assertEqual(result["models"], [])
         self.assertEqual(result["connection"], "Ollama is offline")
+        enumerate_voices.assert_not_called()
 
     def test_workspace_catalogue_exposes_all_legacy_tools(self):
         bridge = self._bridge_stub()
