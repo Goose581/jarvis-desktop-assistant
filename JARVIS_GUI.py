@@ -3402,6 +3402,761 @@ class JarvisApp:
         self.use_quick_action(command)
         self.status_label.configure(text=f"Workspace · {feature['title']}", fg=ACCENT)
 
+
+    # ----------------------------- Companion features -----------------------------
+
+    def open_character_profile_creator(self) -> None:
+        """Create a user-defined response style without changing saved conversations."""
+        window = tk.Toplevel(self.root)
+        window.title("Create character profile")
+        window.configure(bg=BG)
+        window.geometry("520x390")
+        window.transient(self.root)
+        name_var = tk.StringVar()
+        tk.Label(window, text="PROFILE NAME", bg=BG, fg=MUTED,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=18, pady=(18, 4))
+        tk.Entry(window, textvariable=name_var, bg=PANEL_LIGHT, fg=TEXT,
+                 insertbackground=TEXT, relief="flat").pack(fill="x", padx=18, ipady=7)
+        tk.Label(window, text="RESPONSE STYLE INSTRUCTIONS", bg=BG, fg=MUTED,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=18, pady=(14, 4))
+        instructions = tk.Text(window, height=7, bg=PANEL, fg=TEXT, insertbackground=TEXT,
+                               relief="flat", wrap="word", padx=10, pady=8)
+        instructions.pack(fill="both", expand=True, padx=18)
+        instructions.insert("1.0", "Use clear explanations, ask before making assumptions, and keep answers practical.")
+        status = tk.Label(window, text="Profiles are stored locally and can be changed at any time.",
+                          bg=BG, fg=MUTED, font=("Segoe UI", 8))
+        status.pack(anchor="w", padx=18, pady=8)
+
+        def save() -> None:
+            try:
+                item = self.character_store.add_custom(name_var.get(), instructions.get("1.0", "end-1c"))
+                self.character_store.set_active(item["name"])
+                status.configure(text=f"Saved and selected: {item['name']}", fg=SUCCESS)
+                window.after(500, window.destroy)
+                if self.current_view == "voice":
+                    self.root.after(600, lambda: self._show_view("voice"))
+            except (ValueError, OSError) as error:
+                messagebox.showerror("Profile not saved", str(error), parent=window)
+
+        tk.Button(window, text="Save character profile", command=save, bg=ACCENT, fg="#06202C",
+                  relief="flat", padx=14, pady=8).pack(anchor="e", padx=18, pady=(0, 16))
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+
+    def toggle_cursor_companion(self) -> None:
+        """Show or hide a compact, floating prompt bar near the current pointer."""
+        existing = self._cursor_companion_window
+        if existing is not None:
+            try:
+                if existing.winfo_exists():
+                    if existing.state() == "withdrawn":
+                        existing.deiconify()
+                        existing.lift()
+                        existing.focus_force()
+                    else:
+                        existing.withdraw()
+                    return
+            except tk.TclError:
+                self._cursor_companion_window = None
+
+        window = tk.Toplevel(self.root)
+        self._cursor_companion_window = window
+        window.title("J.A.R.V.I.S. · Cursor Companion")
+        window.configure(bg=BG)
+        window.resizable(False, False)
+        window.attributes("-topmost", True)
+        pointer_x, pointer_y = self.root.winfo_pointerxy()
+        screen_w, screen_h = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+        x = min(max(0, pointer_x - 190), max(0, screen_w - 430))
+        y = min(max(0, pointer_y + 18), max(0, screen_h - 150))
+        window.geometry(f"430x132+{x}+{y}")
+        window.transient(self.root)
+
+        top = tk.Frame(window, bg=BG)
+        top.pack(fill="x", padx=12, pady=(10, 4))
+        tk.Label(top, text="J.A.R.V.I.S.  /  QUICK COMPANION", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 8, "bold")).pack(side="left")
+        topmost_var = tk.BooleanVar(value=True)
+
+        def set_topmost() -> None:
+            try:
+                window.attributes("-topmost", bool(topmost_var.get()))
+            except tk.TclError:
+                pass
+
+        tk.Checkbutton(top, text="Always on top", variable=topmost_var, command=set_topmost,
+                       bg=BG, fg=MUTED, activebackground=BG, activeforeground=TEXT,
+                       selectcolor=PANEL, font=("Segoe UI", 7), bd=0).pack(side="right")
+        prompt_var = tk.StringVar()
+        entry = tk.Entry(window, textvariable=prompt_var, bg=PANEL, fg=TEXT,
+                         insertbackground=TEXT, relief="flat", font=("Segoe UI", 10))
+        entry.pack(fill="x", padx=12, pady=(3, 8), ipady=9)
+
+        def submit(_event=None) -> str:
+            text = prompt_var.get().strip()
+            if not text:
+                return "break"
+            if self.busy:
+                self.status_label.configure(text="J.A.R.V.I.S. is already working on a request.", fg=MUTED)
+                return "break"
+            window.withdraw()
+            self.input.delete("1.0", "end")
+            self.input.insert("1.0", text)
+            self.send_message()
+            return "break"
+
+        buttons = tk.Frame(window, bg=BG)
+        buttons.pack(fill="x", padx=12, pady=(0, 9))
+        tk.Button(buttons, text="Send", command=submit, bg=ACCENT, fg="#06202C",
+                  relief="flat", padx=14, pady=5).pack(side="left")
+        tk.Button(buttons, text="Open full app", command=self.root.deiconify, bg=PANEL_LIGHT,
+                  fg=TEXT, relief="flat", padx=10, pady=5).pack(side="left", padx=7)
+        tk.Button(buttons, text="Hide", command=window.withdraw, bg=PANEL_LIGHT,
+                  fg=TEXT, relief="flat", padx=10, pady=5).pack(side="right")
+        entry.bind("<Return>", submit)
+        window.bind("<Escape>", lambda _event: window.withdraw())
+        window.protocol("WM_DELETE_WINDOW", lambda: (setattr(self, "_cursor_companion_window", None), window.destroy()))
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+        entry.focus_set()
+
+    def open_visual_explain(self) -> None:
+        """Capture one mouse-selected screen region and send it to local Ollama."""
+        if ImageGrab is None:
+            messagebox.showerror("Visual Explain unavailable", "The screen-capture component is not installed in this build.")
+            return
+        question = simpledialog.askstring(
+            "Visual Explain", "What would you like J.A.R.V.I.S. to explain about the selected screen region?",
+            parent=self.root,
+        )
+        if not question or not question.strip():
+            return
+        screen_w, screen_h = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+        overlay = tk.Toplevel(self.root)
+        overlay.overrideredirect(True)
+        overlay.geometry(f"{screen_w}x{screen_h}+0+0")
+        overlay.configure(bg="#071426")
+        try:
+            overlay.attributes("-alpha", 0.22)
+            overlay.attributes("-topmost", True)
+        except tk.TclError:
+            pass
+        canvas = tk.Canvas(overlay, bg="#071426", cursor="crosshair",
+                           highlightthickness=0, bd=0)
+        canvas.pack(fill="both", expand=True)
+        canvas.create_text(
+            30, 28, anchor="nw", fill="#FFFFFF",
+            text="DRAG TO SELECT A REGION  ·  ESC TO CANCEL",
+            font=("Segoe UI", 13, "bold"),
+        )
+        state: dict[str, Any] = {"start": None, "rectangle": None}
+
+        def begin(event) -> None:
+            state["start"] = (event.x_root, event.y_root)
+            state["rectangle"] = canvas.create_rectangle(
+                event.x, event.y, event.x, event.y,
+                outline="#42D8EB", width=3,
+            )
+
+        def drag(event) -> None:
+            if state["start"] is None:
+                return
+            sx, sy = state["start"]
+            canvas.coords(state["rectangle"], sx, sy, event.x_root, event.y_root)
+
+        def finish(event) -> None:
+            if state["start"] is None:
+                return
+            sx, sy = state["start"]
+            try:
+                region = companion.normalise_screen_region(
+                    sx, sy, event.x_root, event.y_root, screen_w, screen_h,
+                )
+            except ValueError as error:
+                overlay.destroy()
+                messagebox.showinfo("Select a larger region", str(error), parent=self.root)
+                return
+            overlay.withdraw()
+            self.root.update_idletasks()
+            try:
+                image = ImageGrab.grab(bbox=region)
+                capture_path = assistant.user_data_dir() / f"visual_capture_{uuid.uuid4().hex}.png"
+                image.save(capture_path, format="PNG")
+            except Exception as error:
+                overlay.destroy()
+                assistant.log_error("Could not capture the selected screen region.", error)
+                messagebox.showerror("Capture failed", "J.A.R.V.I.S. could not capture that screen region.", parent=self.root)
+                return
+            overlay.destroy()
+            self.status_label.configure(text="Visual Explain · sending the selected crop to local Ollama…", fg=ACCENT)
+
+            def worker() -> None:
+                try:
+                    assistant.process_image_request(capture_path, question.strip())
+                except Exception as error:
+                    assistant.log_error("Visual Explain could not process the selected region.", error)
+                    assistant.speak(
+                        "I couldn't interpret that image with the current Ollama model. "
+                        "Check that your selected local model supports images, then try again."
+                    )
+                finally:
+                    capture_path.unlink(missing_ok=True)
+
+            threading.Thread(target=worker, name="JARVIS-Visual-Explain", daemon=True).start()
+
+        canvas.bind("<ButtonPress-1>", begin)
+        canvas.bind("<B1-Motion>", drag)
+        canvas.bind("<ButtonRelease-1>", finish)
+        overlay.bind("<Escape>", lambda _event: overlay.destroy())
+        canvas.focus_set()
+
+    def open_on_screen_helper(self) -> None:
+        """Offer local UI guidance and bounded adjustments to the J.A.R.V.I.S. window."""
+        window = tk.Toplevel(self.root)
+        window.title("J.A.R.V.I.S. — On-screen Helper")
+        window.configure(bg=BG)
+        window.geometry("680x500")
+        window.minsize(540, 400)
+        window.transient(self.root)
+        tk.Label(window, text="ON-SCREEN HELPER", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(16, 4))
+        tk.Label(
+            window,
+            text="Ask for guidance about a visible control, or adjust this J.A.R.V.I.S. window. "
+                 "Other applications are guide-only: this helper will not click or change their controls.",
+            bg=BG, fg=MUTED, wraplength=620, justify="left", font=("Segoe UI", 8),
+        ).pack(anchor="w", padx=18, pady=(0, 10))
+        prompt_var = tk.StringVar()
+        prompt = tk.Entry(window, textvariable=prompt_var, bg=PANEL_LIGHT, fg=TEXT,
+                          insertbackground=TEXT, relief="flat", font=("Segoe UI", 10))
+        prompt.pack(fill="x", padx=18, ipady=8)
+        output = tk.Text(window, bg=PANEL, fg=TEXT, insertbackground=TEXT, relief="flat",
+                         wrap="word", font=("Segoe UI", 9), padx=12, pady=10)
+        output.pack(fill="both", expand=True, padx=18, pady=12)
+        output.insert("1.0", "Examples: “resize 1280x800” or “scale interface to 125%”.\n"
+                             "For another app, describe the control you need help with.")
+        output.configure(state="disabled")
+
+        def show_result(value: str) -> None:
+            try:
+                if not window.winfo_exists():
+                    return
+                output.configure(state="normal")
+                output.delete("1.0", "end")
+                output.insert("1.0", value)
+                output.configure(state="disabled")
+            except tk.TclError:
+                return
+
+        def ask() -> None:
+            request = prompt_var.get().strip()
+            if not request:
+                return
+            try:
+                adjustment = companion.parse_window_adjustment(request)
+            except ValueError as error:
+                show_result(str(error))
+                return
+            if adjustment is not None:
+                if "width" in adjustment:
+                    width, height = int(adjustment["width"]), int(adjustment["height"])
+                    if width < 1024 or height < 640:
+                        show_result("This app's minimum supported window size is 1024×640. Choose a larger size.")
+                        return
+                    self.root.geometry(f"{width}x{height}")
+                    show_result(f"J.A.R.V.I.S. window resized to {width}×{height}.")
+                else:
+                    percent = int(adjustment["scale_percent"])
+                    self.root.tk.call("tk", "scaling", self._base_tk_scaling * percent / 100.0)
+                    self.root.update_idletasks()
+                    show_result(f"J.A.R.V.I.S. interface scaling set to {percent}%. You can restore 100% at any time.")
+                return
+            show_result("J.A.R.V.I.S. is preparing local guidance…")
+            def worker() -> None:
+                try:
+                    answer = assistant.generate_local_text(
+                        request,
+                        system_prompt=(
+                            "You are J.A.R.V.I.S. On-screen Helper. Provide step-by-step UI guidance "
+                            "for the user's described screen or control. Be precise and honest. "
+                            "You may explain actions but must not claim to control another application."
+                        ),
+                        max_output_tokens=384,
+                    )
+                except Exception as error:
+                    assistant.log_error("On-screen Helper text generation failed.", error)
+                    answer = "I couldn't generate local guidance. Check the Ollama connection and selected model."
+                try:
+                    window.after(0, lambda: show_result(answer))
+                except tk.TclError:
+                    return
+            threading.Thread(target=worker, name="JARVIS-Onscreen-Helper", daemon=True).start()
+
+        actions = tk.Frame(window, bg=BG)
+        actions.pack(fill="x", padx=18, pady=(0, 16))
+        tk.Button(actions, text="Get guidance / apply", command=ask, bg=ACCENT, fg="#06202C",
+                  relief="flat", padx=14, pady=7).pack(side="left")
+        tk.Button(actions, text="100% scale", command=lambda: (self.root.tk.call("tk", "scaling", self._base_tk_scaling), show_result("J.A.R.V.I.S. interface scaling restored to 100%.")),
+                  bg=PANEL_LIGHT, fg=TEXT, relief="flat", padx=12, pady=7).pack(side="left", padx=7)
+        window.bind("<Return>", lambda _event: ask())
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+        prompt.focus_set()
+
+    def open_reply_writer(self) -> None:
+        """Draft a contextual reply with the local model; copy only after review."""
+        window = tk.Toplevel(self.root)
+        window.title("J.A.R.V.I.S. — Contextual Reply Writer")
+        window.configure(bg=BG)
+        window.geometry("760x680")
+        window.minsize(620, 500)
+        window.transient(self.root)
+        tk.Label(window, text="CONTEXTUAL REPLY WRITER", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(16, 4))
+        tk.Label(window, text="Paste the message you want to answer. The draft is generated locally and is never sent automatically.",
+                 bg=BG, fg=MUTED, wraplength=700, justify="left").pack(anchor="w", padx=18, pady=(0, 8))
+        source = tk.Text(window, height=8, bg=PANEL, fg=TEXT, insertbackground=TEXT,
+                         relief="flat", wrap="word", padx=10, pady=8)
+        source.pack(fill="both", expand=True, padx=18, pady=(0, 10))
+        controls = tk.Frame(window, bg=BG)
+        controls.pack(fill="x", padx=18)
+        tone_var = tk.StringVar(value="polite")
+        tk.Label(controls, text="TONE", bg=BG, fg=MUTED, font=("Segoe UI", 8, "bold")).pack(side="left")
+        tone = ttk.Combobox(controls, textvariable=tone_var,
+                            values=("polite", "friendly", "professional", "brief", "warm"),
+                            state="readonly", width=17, style="Jarvis.TCombobox")
+        tone.pack(side="left", padx=8)
+        context_var = tk.StringVar()
+        tk.Entry(controls, textvariable=context_var, bg=PANEL_LIGHT, fg=TEXT,
+                 insertbackground=TEXT, relief="flat").pack(side="left", fill="x", expand=True, ipady=5)
+        tk.Label(window, text="OPTIONAL CONTEXT", bg=BG, fg=MUTED,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=18, pady=(8, 3))
+        output = tk.Text(window, height=8, bg=PANEL, fg=TEXT, insertbackground=TEXT,
+                         relief="flat", wrap="word", padx=10, pady=8)
+        output.pack(fill="both", expand=True, padx=18, pady=(0, 10))
+        status = tk.Label(window, text="Review the generated reply before copying it.", bg=BG, fg=MUTED,
+                          font=("Segoe UI", 8))
+        status.pack(anchor="w", padx=18, pady=(0, 8))
+
+        def generate() -> None:
+            try:
+                prompt_text = companion.build_reply_prompt(
+                    source.get("1.0", "end-1c"), tone_var.get(), context_var.get(),
+                )
+            except ValueError as error:
+                messagebox.showwarning("Reply details needed", str(error), parent=window)
+                return
+            status.configure(text="Generating with your local Ollama model…", fg=ACCENT)
+            def worker() -> None:
+                try:
+                    answer = assistant.generate_local_text(
+                        prompt_text,
+                        system_prompt="You write accurate replies on behalf of the user. Never invent facts or commitments.",
+                        max_output_tokens=384,
+                    )
+                    error_text = ""
+                except Exception as error:
+                    assistant.log_error("Contextual Reply Writer failed.", error)
+                    answer, error_text = "", "Local reply generation failed. Check Ollama and try again."
+                def apply() -> None:
+                    try:
+                        if not window.winfo_exists():
+                            return
+                        output.delete("1.0", "end")
+                        if answer:
+                            output.insert("1.0", answer)
+                            status.configure(text="Draft ready. Review it, then choose Copy reply.", fg=SUCCESS)
+                        else:
+                            status.configure(text=error_text, fg=ERROR)
+                    except tk.TclError:
+                        return
+                try:
+                    window.after(0, apply)
+                except tk.TclError:
+                    return
+            threading.Thread(target=worker, name="JARVIS-Reply-Draft", daemon=True).start()
+
+        def copy_reply() -> None:
+            value = output.get("1.0", "end-1c").strip()
+            if not value:
+                messagebox.showinfo("No draft yet", "Generate and review a reply first.", parent=window)
+                return
+            try:
+                self.root.clipboard_clear()
+                self.root.clipboard_append(value)
+                status.configure(text="Reply copied to clipboard. It has not been sent.", fg=SUCCESS)
+            except tk.TclError:
+                messagebox.showerror("Clipboard unavailable", "Could not copy the reply.", parent=window)
+
+        actions = tk.Frame(window, bg=BG)
+        actions.pack(fill="x", padx=18, pady=(0, 16))
+        tk.Button(actions, text="Generate reply", command=generate, bg=ACCENT, fg="#06202C",
+                  relief="flat", padx=14, pady=8).pack(side="left")
+        tk.Button(actions, text="Copy reply", command=copy_reply, bg=PANEL_LIGHT, fg=TEXT,
+                  relief="flat", padx=14, pady=8).pack(side="left", padx=8)
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+
+    def open_job_centre(self) -> None:
+        """Manage queued local jobs and require review before completion."""
+        window = tk.Toplevel(self.root)
+        window.title("J.A.R.V.I.S. — Agent Job Centre")
+        window.configure(bg=BG)
+        window.geometry("820x620")
+        window.minsize(680, 500)
+        window.transient(self.root)
+        tk.Label(window, text="AGENT JOB CENTRE", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(16, 4))
+        tk.Label(window, text="Local job queue and progress tracking. Jobs do not run unattended: you start, update and approve each item.",
+                 bg=BG, fg=MUTED, wraplength=780, justify="left").pack(anchor="w", padx=18, pady=(0, 10))
+        content = tk.Frame(window, bg=BG)
+        content.pack(fill="both", expand=True, padx=18)
+        listing = tk.Listbox(content, bg=PANEL, fg=TEXT, selectbackground=BLUE_DARK,
+                             relief="flat", highlightthickness=1, highlightbackground=BORDER,
+                             font=("Segoe UI", 9), activestyle="none")
+        listing.pack(fill="both", expand=True)
+        rows: list[dict[str, Any]] = []
+        tk.Label(window, text="NEW JOB TITLE", bg=BG, fg=MUTED,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=18, pady=(10, 3))
+        title_var = tk.StringVar()
+        tk.Entry(window, textvariable=title_var, bg=PANEL_LIGHT, fg=TEXT,
+                 insertbackground=TEXT, relief="flat").pack(fill="x", padx=18, ipady=6)
+        tk.Label(window, text="DESCRIPTION", bg=BG, fg=MUTED,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=18, pady=(8, 3))
+        description = tk.Text(window, height=3, bg=PANEL, fg=TEXT, insertbackground=TEXT,
+                              relief="flat", wrap="word", padx=8, pady=6)
+        description.pack(fill="x", padx=18)
+        result_var = tk.StringVar()
+        tk.Label(window, text="RESULT SUMMARY (REQUIRED BEFORE REVIEW)", bg=BG, fg=MUTED,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=18, pady=(8, 3))
+        tk.Entry(window, textvariable=result_var, bg=PANEL_LIGHT, fg=TEXT,
+                 insertbackground=TEXT, relief="flat").pack(fill="x", padx=18, ipady=6)
+        status = tk.Label(window, text="Job folders are kept under your local JARVIS data directory.",
+                          bg=BG, fg=MUTED, font=("Segoe UI", 8))
+        status.pack(anchor="w", padx=18, pady=8)
+
+        def refresh() -> None:
+            rows[:] = self.job_manager.list()
+            listing.delete(0, "end")
+            for item in rows:
+                listing.insert("end", f"{item.get('status', 'queued').upper():12}  {int(item.get('progress', 0)):3}%  {item.get('title', 'Untitled')}")
+            if not rows:
+                listing.insert("end", "No jobs yet. Add a job using the fields below.")
+
+        def selected() -> dict[str, Any] | None:
+            selection = listing.curselection()
+            return rows[selection[0]] if selection and selection[0] < len(rows) else None
+
+        def add_job() -> None:
+            try:
+                item = self.job_manager.add(title_var.get(), description.get("1.0", "end-1c"))
+                title_var.set("")
+                description.delete("1.0", "end")
+                refresh()
+                status.configure(text=f"Job queued · workspace folder created for {item['id'][:8]}.", fg=SUCCESS)
+            except (ValueError, OSError) as error:
+                messagebox.showerror("Could not add job", str(error), parent=window)
+
+        def update_job(operation: str) -> None:
+            item = selected()
+            if item is None:
+                messagebox.showinfo("Choose a job", "Select a job in the list first.", parent=window)
+                return
+            try:
+                identifier = str(item["id"])
+                if operation == "start":
+                    self.job_manager.start(identifier)
+                elif operation == "progress":
+                    value = simpledialog.askinteger("Update progress", "Enter progress (1–99%):",
+                                                    minvalue=1, maxvalue=99, parent=window)
+                    if value is None:
+                        return
+                    self.job_manager.update_progress(identifier, value)
+                elif operation == "review":
+                    self.job_manager.submit_for_review(identifier, result_var.get())
+                    result_var.set("")
+                elif operation == "approve":
+                    if not messagebox.askyesno("Approve job", "Mark this reviewed job as completed?", parent=window):
+                        return
+                    self.job_manager.approve(identifier)
+                elif operation == "cancel":
+                    self.job_manager.cancel(identifier)
+                elif operation == "folder":
+                    folder = str(item.get("workspace", ""))
+                    if folder and Path(folder).is_dir() and hasattr(os, "startfile"):
+                        os.startfile(folder)
+                    else:
+                        status.configure(text=f"Job folder: {folder}", fg=ACCENT)
+                refresh()
+                status.configure(text="Job state updated.", fg=SUCCESS)
+            except (ValueError, OSError) as error:
+                messagebox.showerror("Job action unavailable", str(error), parent=window)
+
+        buttons = tk.Frame(window, bg=BG)
+        buttons.pack(fill="x", padx=18, pady=(0, 16))
+        for label, operation in (
+            ("Add job", "add"), ("Start", "start"), ("Progress", "progress"),
+            ("Send to review", "review"), ("Approve", "approve"),
+            ("Cancel", "cancel"), ("Open folder", "folder"),
+        ):
+            action = add_job if operation == "add" else lambda op=operation: update_job(op)
+            tk.Button(buttons, text=label, command=action,
+                      bg=ACCENT if operation == "add" else PANEL_LIGHT,
+                      fg="#06202C" if operation == "add" else TEXT,
+                      relief="flat", padx=9, pady=7).pack(side="left", padx=(0, 5))
+        refresh()
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+
+    def open_mood_music(self) -> None:
+        """Turn a chosen mood into a Spotify search using the installed integration."""
+        window = tk.Toplevel(self.root)
+        window.title("J.A.R.V.I.S. — Mood Music")
+        window.configure(bg=BG)
+        window.geometry("430x270")
+        window.resizable(False, False)
+        window.transient(self.root)
+        tk.Label(window, text="MOOD-BASED SPOTIFY", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=18, pady=(18, 7))
+        tk.Label(window, text="Choose how you want the music to feel. Spotify opens a matching search and you choose what to play.",
+                 bg=BG, fg=MUTED, wraplength=390, justify="left").pack(anchor="w", padx=18, pady=(0, 14))
+        mood_var = tk.StringVar(value="focus")
+        combo = ttk.Combobox(window, textvariable=mood_var,
+                             values=("focus", "calm", "happy", "energised", "cinematic", "chill", "sleepy"),
+                             state="readonly", style="Jarvis.TCombobox")
+        combo.pack(fill="x", padx=18, ipady=5)
+
+        def search() -> None:
+            try:
+                query = companion.mood_search_query(mood_var.get())
+                result = assistant.spotify_control(action="search", query=query)
+                status.configure(text=result, fg=SUCCESS if result.startswith("Opened") else ERROR)
+            except (ValueError, OSError) as error:
+                status.configure(text=str(error), fg=ERROR)
+
+        status = tk.Label(window, text="Spotify is not controlled until you choose a mood.",
+                          bg=BG, fg=MUTED, wraplength=390, justify="left")
+        status.pack(anchor="w", padx=18, pady=15)
+        tk.Button(window, text="Find music on Spotify", command=search, bg=ACCENT, fg="#06202C",
+                  relief="flat", padx=14, pady=8).pack(anchor="e", padx=18)
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+
+    def open_smart_setup_wizard(self) -> None:
+        """Run a user-invoked setup review for model, appearance, voice and character."""
+        window = tk.Toplevel(self.root)
+        window.title("J.A.R.V.I.S. — Smart Setup")
+        window.configure(bg=BG)
+        window.geometry("600x580")
+        window.minsize(520, 480)
+        window.transient(self.root)
+        window.grab_set()
+        tk.Label(window, text="SMART SETUP WIZARD", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=20, pady=(18, 5))
+        tk.Label(window, text="Review your local setup. No account, cloud API or additional model download is required here.",
+                 bg=BG, fg=MUTED, wraplength=550, justify="left").pack(anchor="w", padx=20, pady=(0, 15))
+
+        def field(label: str, variable: tk.StringVar, values: tuple[str, ...] | list[str]) -> None:
+            tk.Label(window, text=label.upper(), bg=BG, fg=MUTED,
+                     font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=20, pady=(8, 3))
+            combo = ttk.Combobox(window, textvariable=variable, values=values,
+                                 state="readonly", style="Jarvis.TCombobox")
+            combo.pack(fill="x", padx=20, ipady=4)
+
+        model_var = tk.StringVar(value=assistant.get_model_name())
+        context_var = tk.StringVar(value=str(assistant.get_num_ctx()))
+        theme_var = tk.StringVar(value=THEME_NAMES.get(self.theme_name, "Midnight Blue"))
+        character_var = tk.StringVar(value=self.character_store.active_name())
+        field("Local Ollama model (must already be installed)", model_var, tuple(assistant.MODEL_SUGGESTIONS))
+        field("Context window", context_var, tuple(str(value) for value in assistant.SUPPORTED_CONTEXT_SIZES))
+        field("Appearance theme", theme_var, tuple(THEME_NAMES.values()))
+        field("Character profile", character_var, tuple(item["name"] for item in self.character_store.list_profiles()))
+        voice_var = tk.BooleanVar(value=self.voice_var.get())
+        tk.Checkbutton(window, text="Enable local spoken responses", variable=voice_var,
+                       bg=BG, fg=TEXT, activebackground=BG, activeforeground=ACCENT,
+                       selectcolor=PANEL, font=("Segoe UI", 9), bd=0).pack(anchor="w", padx=20, pady=15)
+        status = tk.Label(window, text="Choose your preferences and save when ready.",
+                          bg=BG, fg=MUTED, font=("Segoe UI", 8))
+        status.pack(anchor="w", padx=20, pady=7)
+
+        def save() -> None:
+            try:
+                chosen, context = assistant.set_runtime_preferences(model_var.get(), int(context_var.get()))
+                selected_theme = THEME_LABEL_TO_KEY.get(theme_var.get(), self.theme_name)
+                self.character_store.set_active(character_var.get())
+                assistant.save_settings(theme=selected_theme)
+                self.apply_theme(selected_theme)
+                self.voice_var.set(bool(voice_var.get()))
+                assistant.set_voice_enabled(self.voice_var.get())
+                self.setup_store.mark_completed()
+                self.snapshot_model_value.configure(text=chosen)
+                self.snapshot_context_value.configure(text=f"{context:,} context tokens")
+                self.hero_model_label.configure(text=chosen)
+                self.hero_context_label.configure(text=f"{context:,} context")
+                status.configure(text="Setup saved on this PC.", fg=SUCCESS)
+                window.after(550, window.destroy)
+                self._start_connection_check()
+            except (ValueError, OSError) as error:
+                messagebox.showerror("Setup could not be saved", str(error), parent=window)
+
+        actions = tk.Frame(window, bg=BG)
+        actions.pack(fill="x", padx=20, pady=(8, 18))
+        tk.Button(actions, text="Save setup", command=save, bg=ACCENT, fg="#06202C",
+                  relief="flat", padx=15, pady=8).pack(side="right")
+        tk.Button(actions, text="Close", command=window.destroy, bg=PANEL_LIGHT, fg=TEXT,
+                  relief="flat", padx=15, pady=8).pack(side="right", padx=7)
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+
+    def open_admin_area(self) -> None:
+        """Require the locally configured owner password before showing admin stats."""
+        if self.admin_auth.is_unlocked():
+            self._open_admin_dashboard()
+            return
+        window = tk.Toplevel(self.root)
+        window.title("J.A.R.V.I.S. — Admin Login")
+        window.configure(bg=BG)
+        window.geometry("440x360" if not self.admin_auth.is_configured() else "440x280")
+        window.resizable(False, False)
+        window.transient(self.root)
+        window.grab_set()
+        configured = self.admin_auth.is_configured()
+        tk.Label(window, text="OWNER ADMIN AREA", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=20, pady=(20, 5))
+        description = (
+            "Create a private local admin password. It is stored as a salted PBKDF2 hash, never as plain text. "
+            "Use a password you do not use elsewhere."
+            if not configured else
+            "Enter your local admin password. Five incorrect attempts trigger a temporary lockout."
+        )
+        tk.Label(window, text=description, bg=BG, fg=MUTED, wraplength=395,
+                 justify="left", font=("Segoe UI", 8)).pack(anchor="w", padx=20, pady=(0, 14))
+        password_var = tk.StringVar()
+        confirm_var = tk.StringVar()
+        tk.Label(window, text="ADMIN PASSWORD", bg=BG, fg=MUTED,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=20, pady=(0, 3))
+        password_entry = tk.Entry(window, textvariable=password_var, show="•",
+                                  bg=PANEL, fg=TEXT, insertbackground=TEXT, relief="flat")
+        password_entry.pack(fill="x", padx=20, ipady=8)
+        if not configured:
+            tk.Label(window, text="CONFIRM PASSWORD", bg=BG, fg=MUTED,
+                     font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=20, pady=(10, 3))
+            tk.Entry(window, textvariable=confirm_var, show="•", bg=PANEL, fg=TEXT,
+                     insertbackground=TEXT, relief="flat").pack(fill="x", padx=20, ipady=8)
+        status = tk.Label(window, text=f"Password must be at least {companion.ADMIN_PASSWORD_MIN} characters." if not configured else "This password protects the local admin dashboard.",
+                          bg=BG, fg=MUTED, wraplength=395, justify="left",
+                          font=("Segoe UI", 8))
+        status.pack(anchor="w", padx=20, pady=12)
+
+        def authenticate() -> None:
+            try:
+                if configured:
+                    success = self.admin_auth.authenticate(password_var.get())
+                    if not success:
+                        status.configure(
+                            text="Password not accepted. Check it and try again; repeated attempts are temporarily locked.",
+                            fg=ERROR,
+                        )
+                        password_var.set("")
+                        return
+                else:
+                    self.admin_auth.setup(password_var.get(), confirm_var.get())
+                window.destroy()
+                self._open_admin_dashboard()
+            except (ValueError, OSError) as error:
+                status.configure(text=str(error), fg=ERROR)
+
+        tk.Button(window, text="Unlock admin area" if configured else "Create admin password",
+                  command=authenticate, bg=ACCENT, fg="#06202C", relief="flat",
+                  padx=14, pady=8).pack(anchor="e", padx=20, pady=(0, 18))
+        window.bind("<Return>", lambda _event: authenticate())
+        window.bind("<Escape>", lambda _event: window.destroy())
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+        password_entry.focus_set()
+
+    def _open_admin_dashboard(self) -> None:
+        """Display build metadata and local error records inside the authenticated session."""
+        if not self.admin_auth.is_unlocked():
+            self.open_admin_area()
+            return
+        window = tk.Toplevel(self.root)
+        window.title("J.A.R.V.I.S. — Owner Admin")
+        window.configure(bg=BG)
+        window.geometry("850x620")
+        window.minsize(680, 500)
+        window.transient(self.root)
+        tk.Label(window, text="OWNER ADMIN DASHBOARD", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=20, pady=(18, 3))
+        tk.Label(window, text="Local diagnostics and source statistics. Chat history and Memory Vault contents are not read here.",
+                 bg=BG, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", padx=20, pady=(0, 14))
+        stats_panel = tk.Frame(window, bg=PANEL, highlightthickness=1, highlightbackground=BORDER)
+        stats_panel.pack(fill="x", padx=20, pady=(0, 12))
+        metrics = tk.Label(stats_panel, text="Loading statistics…", bg=PANEL, fg=TEXT,
+                           justify="left", anchor="w", font=("Segoe UI", 10),
+                           padx=14, pady=12)
+        metrics.pack(fill="x")
+        tk.Label(window, text="RECENT LOGGED ERRORS", bg=BG, fg=MUTED,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=20, pady=(3, 5))
+        errors = tk.Listbox(window, bg=PANEL, fg=TEXT, selectbackground=BLUE_DARK,
+                            relief="flat", highlightthickness=1, highlightbackground=BORDER,
+                            font=("Consolas", 8), activestyle="none")
+        errors.pack(fill="both", expand=True, padx=20, pady=(0, 10))
+        status = tk.Label(window, text="Admin session expires automatically after 15 minutes of inactivity.",
+                          bg=BG, fg=MUTED, font=("Segoe UI", 8))
+        status.pack(anchor="w", padx=20, pady=(0, 8))
+        root_path = Path(__file__).resolve().parent
+        log_path = assistant.user_data_dir() / "jarvis.log"
+        manifest_path = assistant.resource_path("admin_stats.json")
+
+        def close_and_lock() -> None:
+            self.admin_auth.lock()
+            try:
+                window.destroy()
+            except tk.TclError:
+                pass
+
+        def refresh() -> None:
+            if not self.admin_auth.is_unlocked():
+                close_and_lock()
+                return
+            data = companion.collect_admin_stats(root_path, log_path, manifest_path)
+            metrics.configure(text=(
+                f"Lines of code:       {data['total_lines_of_code']:,}\n"
+                f"Source files:        {data['source_files']:,}\n"
+                f"Source lines:        {data['source_lines']:,}\n"
+                f"Logged errors:       {data['errors_found']:,}\n"
+                f"Log size:            {data['log_size_bytes']:,} bytes\n"
+                f"Statistics source:   {data['stats_source']}\n"
+                f"J.A.R.V.I.S. version: {assistant.APP_VERSION}\n"
+                f"Selected model:      {assistant.get_model_name()}"
+            ))
+            errors.delete(0, "end")
+            if data["recent_errors"]:
+                for item in data["recent_errors"]:
+                    errors.insert("end", item)
+            else:
+                errors.insert("end", "No matching error records found in the current or rotated log.")
+            try:
+                window.after(15_000, refresh)
+            except tk.TclError:
+                return
+
+        def open_log() -> None:
+            try:
+                if not log_path.exists():
+                    messagebox.showinfo("No log yet", "No application log has been created.", parent=window)
+                elif hasattr(os, "startfile"):
+                    os.startfile(str(log_path))
+                else:
+                    messagebox.showinfo("Log location", str(log_path), parent=window)
+            except OSError as error:
+                messagebox.showerror("Could not open log", str(error), parent=window)
+
+        buttons = tk.Frame(window, bg=BG)
+        buttons.pack(fill="x", padx=20, pady=(0, 18))
+        tk.Button(buttons, text="Refresh now", command=refresh, bg=ACCENT, fg="#06202C",
+                  relief="flat", padx=13, pady=7).pack(side="left")
+        tk.Button(buttons, text="Open log file", command=open_log, bg=PANEL_LIGHT, fg=TEXT,
+                  relief="flat", padx=13, pady=7).pack(side="left", padx=7)
+        tk.Button(buttons, text="Lock admin area", command=close_and_lock, bg=PANEL_LIGHT,
+                  fg=TEXT, relief="flat", padx=13, pady=7).pack(side="right")
+        window.protocol("WM_DELETE_WINDOW", close_and_lock)
+        refresh()
+        self._apply_theme_tree(window, THEMES[self.theme_name])
+
     def open_stopwatch(self) -> None:
         dialog = tk.Toplevel(self.root)
         dialog.title("J.A.R.V.I.S. — Stopwatch")
