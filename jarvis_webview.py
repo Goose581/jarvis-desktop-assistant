@@ -6,7 +6,9 @@ Only explicitly exposed, validated bridge methods are callable from JavaScript.
 """
 from __future__ import annotations
 
+import base64
 import datetime as dt
+import io
 import json
 import os
 import threading
@@ -101,6 +103,11 @@ class JarvisWebViewBridge:
         self.setup_store = companion.SetupStore(data / "setup_wizard.json")
         self.job_manager = companion.JobManager(data / "agent_jobs.json")
         self.stopwatch = workspace.Stopwatch()
+        self._visual_capture_bytes: bytes | None = None
+        self._visual_capture_size: tuple[int, int] | None = None
+        self._model_pull_busy = False
+        self.cursor_window = None
+        self.cursor_on_top = True
         self.admin_auth = companion.AdminAuth(data / "admin_auth.json")
         self._restore_latest_conversation()
         assistant.ui_message_callback = self._on_assistant_message
@@ -130,6 +137,14 @@ class JarvisWebViewBridge:
             assistant.stop_timer_sound()
         except Exception as error:
             assistant.log_error("Could not stop timer activity during WebView2 shutdown.", error)
+        try:
+            if self.cursor_window is not None:
+                self.cursor_window.destroy()
+                self.cursor_window = None
+        except Exception as error:
+            assistant.log_error("Could not close the Cursor Companion window.", error)
+        self._visual_capture_bytes = None
+        self._visual_capture_size = None
 
     def _emit(self, event_name: str, payload: dict[str, Any]) -> None:
         with self._lock:
@@ -323,6 +338,10 @@ class JarvisWebViewBridge:
             "voice_enabled": bool(settings.get("voice_enabled", True)),
             "voice_id": str(settings.get("voice_id", "")),
             "voice_rate": int(settings.get("voice_rate", 205)),
+            "timer_sound_enabled": bool(settings.get("timer_sound_enabled", True)),
+            "timer_sound_id": str(settings.get("timer_sound_id", "classic")),
+            "window_geometry": str(settings.get("window_geometry", "1360x860")),
+            "ui_scale_percent": int(settings.get("ui_scale_percent", 100)),
             "profile": self.character_store.active_name(),
             "profiles": self.character_store.list_profiles(),
             "setup_completed": self.setup_store.completed(),
@@ -451,8 +470,11 @@ class JarvisWebViewBridge:
         result = assistant.cancel_timers()
         return {"ok": True, "message": result}
 
-    def get_reminders(self) -> list[dict[str, Any]]:
-        return [row for row in workspace.ReminderManager().list() if not row.get("dismissed")][:100]
+    def get_reminders(self, include_dismissed: bool = False) -> list[dict[str, Any]]:
+        rows = workspace.ReminderManager().list()
+        if not include_dismissed:
+            rows = [row for row in rows if not row.get("dismissed")]
+        return rows[:200]
 
     def create_reminder(self, command: str) -> dict[str, Any]:
         try:
@@ -467,9 +489,30 @@ class JarvisWebViewBridge:
         except (ValueError, OSError) as error:
             return {"ok": False, "error": str(error)}
 
+    def create_reminder_at(self, title: str, due: str) -> dict[str, Any]:
+        try:
+            label = _safe_text(title, 300, "Reminder")
+            due_value = _safe_text(due, 80, "Reminder due date")
+            parsed = dt.datetime.fromisoformat(due_value.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.astimezone()
+            row = workspace.ReminderManager().add(label, parsed.isoformat(timespec="minutes"))
+            self._emit("activity", {"text": "Reminder saved: " + label})
+            return {"ok": True, "reminder": row}
+        except (ValueError, OSError) as error:
+            return {"ok": False, "error": str(error)}
+
     def dismiss_reminder(self, reminder_id: str) -> dict[str, Any]:
         ok = workspace.ReminderManager().dismiss(_safe_text(reminder_id, 64, "Reminder ID"))
         return {"ok": ok, "error": None if ok else "Reminder was not found."}
+
+    def delete_reminder(self, reminder_id: str) -> dict[str, Any]:
+        try:
+            manager = workspace.ReminderManager()
+            ok = manager.store.delete(_safe_text(reminder_id, 64, "Reminder ID"))
+            return {"ok": ok, "error": None if ok else "Reminder was not found."}
+        except (ValueError, OSError) as error:
+            return {"ok": False, "error": str(error)}
 
     def take_note(self, note: str) -> dict[str, Any]:
         try:
@@ -484,6 +527,34 @@ class JarvisWebViewBridge:
 
     def read_notes(self) -> str:
         return assistant.read_notes()
+
+    def get_notes(self, query: str = "") -> list[dict[str, Any]]:
+        needle = _safe_text(query, 160, "Notes search").casefold()
+        rows = workspace.SnippetManager().list()
+        rows = [
+            item for item in rows
+            if not needle or needle in str(item.get("name", "")).casefold()
+            or needle in str(item.get("content", "")).casefold()
+        ]
+        return rows[:200]
+
+    def save_note(self, name: str, content: str) -> dict[str, Any]:
+        try:
+            row = workspace.SnippetManager().save(
+                _safe_text(name, 80, "Note title"),
+                _safe_text(content, 20000, "Note content"),
+            )
+            self._emit("activity", {"text": "Note saved: " + str(row.get("name", name))})
+            return {"ok": True, "note": row}
+        except (ValueError, OSError) as error:
+            return {"ok": False, "error": str(error)}
+
+    def delete_note(self, name: str) -> dict[str, Any]:
+        try:
+            ok = workspace.SnippetManager().delete(_safe_text(name, 80, "Note title"))
+            return {"ok": ok, "error": None if ok else "Note was not found."}
+        except (ValueError, OSError) as error:
+            return {"ok": False, "error": str(error)}
 
     def run_workspace_command(self, command: str) -> dict[str, Any]:
         try:
@@ -509,6 +580,27 @@ class JarvisWebViewBridge:
         except (ValueError, OSError) as error:
             return {"ok": False, "error": str(error)}
 
+    def update_memory(self, memory_id: str, content: str, category: str = "General", pinned: bool = False) -> dict[str, Any]:
+        try:
+            vault = memory_store.MemoryVault(assistant.user_data_dir() / "memory_vault.json")
+            row = vault.update(
+                _safe_text(memory_id, 64, "Memory ID"),
+                _safe_text(content, 1200, "Memory"),
+                _safe_text(category, 40, "Category") or "General",
+                bool(pinned),
+            )
+            return {"ok": bool(row), "memory": row, "error": None if row else "Memory was not found."}
+        except (ValueError, OSError) as error:
+            return {"ok": False, "error": str(error)}
+
+    def set_memory_pinned(self, memory_id: str, pinned: bool) -> dict[str, Any]:
+        if not isinstance(pinned, bool):
+            return {"ok": False, "error": "Pinned state must be true or false."}
+        ok = memory_store.MemoryVault(assistant.user_data_dir() / "memory_vault.json").set_pinned(
+            _safe_text(memory_id, 64, "Memory ID"), pinned
+        )
+        return {"ok": ok, "error": None if ok else "Memory was not found."}
+
     def delete_memory(self, memory_id: str) -> dict[str, Any]:
         ok = memory_store.MemoryVault(assistant.user_data_dir() / "memory_vault.json").delete(
             _safe_text(memory_id, 64, "Memory ID")
@@ -533,6 +625,29 @@ class JarvisWebViewBridge:
 
     def get_alarm_sounds(self) -> list[dict[str, Any]]:
         return assistant.list_timer_alarm_sounds()
+
+    def set_timer_sound_enabled(self, enabled: bool) -> dict[str, Any]:
+        try:
+            assistant.set_timer_sound_enabled(enabled)
+            return {"ok": True, "enabled": enabled}
+        except (ValueError, OSError) as error:
+            return {"ok": False, "error": str(error)}
+
+    def test_timer_alarm(self) -> dict[str, Any]:
+        if assistant.get_active_timer_count():
+            return {"ok": False, "error": "The ten-second alarm test is unavailable while a countdown is active."}
+        ok = assistant.test_timer_alarm_sound()
+        return {"ok": bool(ok), "error": None if ok else "The alarm test could not be started."}
+
+    def stop_timer_alarm(self) -> dict[str, Any]:
+        return {"ok": bool(assistant.stop_timer_sound())}
+
+    def remove_alarm_sound(self, sound_id: str) -> dict[str, Any]:
+        try:
+            removed = assistant.remove_timer_alarm_sound(_safe_text(sound_id, 48, "Alarm sound ID"))
+            return {"ok": bool(removed), "sounds": self.get_alarm_sounds(), "error": None if removed else "Imported sound was not found."}
+        except (ValueError, OSError) as error:
+            return {"ok": False, "error": str(error)}
 
     def set_alarm_sound(self, sound_id: str) -> dict[str, Any]:
         try:
@@ -591,6 +706,25 @@ class JarvisWebViewBridge:
                 raise ValueError("Unknown job action.")
             return {"ok": bool(row), "job": row, "error": None if row else "Job was not found or could not be changed."}
         except (ValueError, TypeError, OSError) as error:
+            return {"ok": False, "error": str(error)}
+
+    def spotify_action(self, action: str, query: str = "", level: Any = None) -> dict[str, Any]:
+        allowed = {"open", "previous", "play_pause", "next", "search", "get_volume", "set_volume", "volume_up", "volume_down", "mute", "unmute"}
+        selected = _safe_text(action, 24, "Spotify action").casefold()
+        if selected not in allowed:
+            return {"ok": False, "error": "Choose a supported Spotify action."}
+        try:
+            result = assistant.spotify_control(action=selected, query=_safe_text(query, 300, "Spotify search") if query else "", level=level)
+            return {"ok": not result.casefold().startswith(("i couldn't", "spotify action not", "choose an action")), "result": result}
+        except Exception as error:
+            assistant.log_error("Spotify controls failed in the WebView2 interface.", error)
+            return {"ok": False, "error": str(error)[:400]}
+
+    def get_spotify_volume_state(self) -> dict[str, Any]:
+        try:
+            state = assistant.spotify.get_spotify_audio_state()
+            return {"ok": True, "state": state}
+        except Exception as error:
             return {"ok": False, "error": str(error)}
 
     def open_mood_music(self, mood: str) -> dict[str, Any]:
@@ -686,14 +820,25 @@ class JarvisWebViewBridge:
     def pull_model(self, model: str) -> dict[str, Any]:
         try:
             name = model_manager.validate_model_tag(_safe_text(model, 100, "Model name"))
-            def report(progress: dict[str, Any]) -> None:
-                self._emit("model_pull_progress", progress)
-            installed = model_manager.pull_model(name, progress_callback=report, timeout=1800.0)
-            self._emit("model_pull_complete", {"model": installed, "ok": True})
-            return {"ok": True, "model": installed}
+            if self._model_pull_busy:
+                return {"ok": False, "error": "A model download is already running."}
+            self._model_pull_busy = True
+            def worker() -> None:
+                try:
+                    def report(progress: dict[str, Any]) -> None:
+                        self._emit("model_pull_progress", progress)
+                    installed = model_manager.pull_model(name, progress_callback=report, timeout=1800.0)
+                    self._emit("model_pull_complete", {"model": installed, "ok": True})
+                except Exception as error:
+                    assistant.log_error("A model download from the WebView2 model manager failed.", error)
+                    self._emit("model_pull_complete", {"model": name, "ok": False, "error": str(error)[:300]})
+                finally:
+                    self._model_pull_busy = False
+            threading.Thread(target=worker, name="JARVIS-WebView-Model-Pull", daemon=True).start()
+            return {"ok": True, "started": True, "model": name}
         except Exception as error:
+            self._model_pull_busy = False
             assistant.log_error("A model download from the WebView2 model manager failed.", error)
-            self._emit("model_pull_complete", {"model": str(model)[:100], "ok": False, "error": str(error)[:300]})
             return {"ok": False, "error": str(error)[:500]}
 
     def delete_model(self, model: str) -> dict[str, Any]:
@@ -710,12 +855,23 @@ class JarvisWebViewBridge:
     def create_reply_draft(self, source_text: str, tone: str = "polite", context: str = "") -> dict[str, Any]:
         try:
             prompt = companion.build_reply_prompt(
-                _safe_text(source_text, 5000, "Source text"),
+                _safe_text(source_text, 6000, "Source text"),
                 _safe_text(tone, 40, "Tone") or "polite",
                 _safe_text(context, 1200, "Context"),
             )
-            draft = assistant.generate_local_text(prompt, max_output_tokens=384)
-            return {"ok": True, "draft": draft[:12000]}
+            def worker() -> None:
+                try:
+                    draft = assistant.generate_local_text(
+                        prompt,
+                        system_prompt="You write accurate replies on behalf of the user. Never invent facts or commitments.",
+                        max_output_tokens=384,
+                    )
+                    self._emit("reply_draft_complete", {"ok": True, "draft": draft[:12000]})
+                except Exception as error:
+                    assistant.log_error("Could not create a local reply draft from WebView2.", error)
+                    self._emit("reply_draft_complete", {"ok": False, "error": str(error)[:500]})
+            threading.Thread(target=worker, name="JARVIS-WebView-Reply-Draft", daemon=True).start()
+            return {"ok": True, "started": True}
         except Exception as error:
             assistant.log_error("Could not create a local reply draft from WebView2.", error)
             return {"ok": False, "error": str(error)[:500]}
