@@ -572,7 +572,7 @@ if __name__ == "__main__":
 class SpotifyGuiTests(unittest.TestCase):
     def test_sidebar_exposes_spotify_controls(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
-        self.assertIn('"Spotify controls"', source)
+        self.assertIn('"♫  Spotify", self.open_spotify_controls', source)
         self.assertIn("self.open_spotify_controls", source)
 
     def test_spotify_panel_exposes_transport_and_search_controls(self):
