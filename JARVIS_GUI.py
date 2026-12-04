@@ -2219,7 +2219,7 @@ class JarvisApp:
         window.configure(bg=BG)
         window.transient(self.root)
         window.grid_columnconfigure(0, weight=1)
-        window.grid_rowconfigure(1, weight=1)
+        window.grid_rowconfigure(2, weight=1)
 
         tk.Label(window, text="MEMORY VAULT  ·  STORED LOCALLY", bg=BG, fg=ACCENT,
                  font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w", padx=18, pady=(16, 4))
@@ -2227,10 +2227,10 @@ class JarvisApp:
             window,
             text="Only items you save here are remembered. Pinned items are always included; other items are added to future chats when relevant.",
             bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=820, justify="left",
-        ).grid(row=0, column=0, sticky="w", padx=18, pady=(36, 10))
+        ).grid(row=1, column=0, sticky="w", padx=18, pady=(2, 10))
 
         body = tk.Frame(window, bg=BG)
-        body.grid(row=1, column=0, sticky="nsew", padx=18, pady=(0, 10))
+        body.grid(row=2, column=0, sticky="nsew", padx=18, pady=(0, 10))
         body.grid_columnconfigure(0, weight=1, minsize=235)
         body.grid_columnconfigure(1, weight=2)
         body.grid_rowconfigure(1, weight=1)
@@ -2353,7 +2353,7 @@ class JarvisApp:
         listing.bind("<<ListboxSelect>>", load_selected)
         search_var.trace_add("write", lambda *_args: refresh())
         buttons = tk.Frame(window, bg=BG)
-        buttons.grid(row=2, column=0, sticky="ew", padx=18, pady=(0, 8))
+        buttons.grid(row=3, column=0, sticky="ew", padx=18, pady=(0, 8))
         tk.Button(buttons, text="New", command=new_memory, bg=PANEL_LIGHT, fg=TEXT,
                   relief="flat", bd=0, padx=12, pady=8).pack(side="left")
         tk.Button(buttons, text="Delete", command=delete_memory, bg=PANEL_LIGHT, fg=TEXT,
@@ -2364,7 +2364,7 @@ class JarvisApp:
             window, text="Memory stays local. Nothing is saved automatically from your conversations.",
             bg=BG, fg=MUTED, font=("Segoe UI", 8),
         )
-        status.grid(row=3, column=0, sticky="w", padx=18, pady=(0, 14))
+        status.grid(row=4, column=0, sticky="w", padx=18, pady=(0, 14))
         refresh()
         self._apply_theme_tree(window, THEMES[self.theme_name])
         search_entry.focus_set()
