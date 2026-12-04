@@ -24,6 +24,8 @@ from pathlib import Path
 from typing import Any, Iterable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import jarvis_agentic as agentic
+
 MAX_TEXT = 100_000
 MAX_RECORDS = 5_000
 MAX_STORE_BYTES = 5_000_000
@@ -665,6 +667,21 @@ FEATURE_CATALOG = [
     {"id": "colour_converter", "category": "Developer tools", "title": "Colour converter", "description": "Convert HEX and RGB colours to HEX, RGB and HSL.", "command": "Convert colour #38E0D0", "keywords": "colour color hex rgb hsl"},
     {"id": "text_diff", "category": "Text & data", "title": "Text comparison", "description": "Show line-by-line differences between two text snippets.", "command": "Compare text: original\n--- revised ---\nupdated", "keywords": "compare diff text changes"},
     {"id": "number_base", "category": "Developer tools", "title": "Number base converter", "description": "Convert integers between bases 2–36.", "command": "Convert base 1010 from 2 to 10", "keywords": "binary decimal hexadecimal base converter"},
+    {"id":"personal_profile","category":"Personal context","title":"Personal Profile","description":"Create an editable local profile with your role, timezone, preferences and current priorities.","command":"Set profile: name=Your name; timezone=Europe/London; role=...; priorities=...; preferences=...","keywords":"profile about me personal context preferences timezone"},
+    {"id":"goals","category":"Planning","title":"Goals & Milestones","description":"Set goals, target dates, priorities and milestone steps; track progress locally.","command":"Add goal: Finish my project | target=2026-12-20 | priority=high | milestones=Plan;Build;Test","keywords":"goal milestone target progress objective"},
+    {"id":"daily_brief","category":"Planning","title":"Daily Brief","description":"Build a daily overview from tasks, reminders, appointments, goals and your capture inbox.","command":"Create my daily brief","keywords":"daily morning brief priorities today overview"},
+    {"id":"capture_inbox","category":"Personal context","title":"Quick Capture Inbox","description":"Capture ideas, notes, links and tasks without losing your train of thought.","command":"Capture idea: Improve the Command Centre dashboard","keywords":"capture inbox idea note quick save"},
+    {"id":"project_spaces","category":"Planning","title":"Project Spaces","description":"Create a local space for each project with a name and description.","command":"Create project: JARVIS | Desktop assistant development","keywords":"projects workspace project space"},
+    {"id":"appointments","category":"Planning","title":"Appointment Planner","description":"Save upcoming appointments and export them as a standard calendar .ics file.","command":"Add appointment: Project review | 2026-12-05T18:00 | 2026-12-05T18:30 | Desk","keywords":"appointment calendar event schedule ics"},
+    {"id":"meeting_agendas","category":"Planning","title":"Meeting Agenda Builder","description":"Save structured meeting agendas with ordered discussion topics.","command":"Create agenda: Project review | Progress;Blockers;Next steps","keywords":"meeting agenda topics preparation"},
+    {"id":"weekly_review","category":"Planning","title":"Weekly Review","description":"Review completed work, open tasks, goal progress, inbox items and journal activity.","command":"Create weekly review","keywords":"weekly review summary retrospective progress"},
+    {"id":"routines","category":"Productivity","title":"Routine Builder","description":"Save reusable step-by-step routines and tick off each step as you go.","command":"Create routine: Start work | Review priorities;Choose one task;Start focus timer","keywords":"routine checklist workflow habits steps"},
+    {"id":"journal","category":"Personal context","title":"Activity Journal","description":"Keep a searchable local text journal of project notes and daily progress.","command":"Journal: Today I finished the first part of my project.","keywords":"journal log diary activity progress"},
+    {"id":"decision_log","category":"Planning","title":"Decision Log","description":"Record project decisions and the reasons behind them.","command":"Record decision: JARVIS | Keep model processing local | Avoid cloud dependencies","keywords":"decision log project rationale choices"},
+    {"id":"reading_queue","category":"Personal library","title":"Reading Queue","description":"Save useful articles and documentation links to read later.","command":"Add to reading list: Python docs | https://docs.python.org/3/","keywords":"reading list read later article queue"},
+    {"id":"document_library","category":"Personal library","title":"Document Library","description":"Choose specific folders for read-only search across common text documents.","command":"Add library folder: C:\\\\Users\\\\You\\\\Documents","keywords":"document library folders files index"},
+    {"id":"file_search","category":"Personal library","title":"Local File Search","description":"Search your selected library folders for words inside TXT, Markdown, CSV, JSON and LOG files.","command":"Search files: release checklist","keywords":"search files local document content"},
+    {"id":"ask_files","category":"Personal library","title":"Read a Local File","description":"Read a text document you explicitly select into the chat so you can ask J.A.R.V.I.S. questions about it.","command":"Read file: C:\\\\Users\\\\You\\\\Documents\\\\notes.md","keywords":"read file ask documents local knowledge"},
 ]
 
 
@@ -886,6 +903,9 @@ def dispatch_command(command: str) -> str | None:
         ram = "unavailable" if result["memory_total"] is None else f"{result['memory_percent']}% used"
         return f"Disk: {result['disk_percent']}% used · {result['disk_free'] / (1024**3):.1f} GB free. Memory: {ram}."
 
+    extension_result = agentic.dispatch_command(text)
+    if extension_result is not None:
+        return extension_result
     return None
 
 
