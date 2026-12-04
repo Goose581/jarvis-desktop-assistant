@@ -156,6 +156,24 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
 .toggle.on:after{left:18px;background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
 .toast{position:fixed;z-index:20;top:22px;left:50%;transform:translate(-50%,-12px);opacity:0;pointer-events:none;padding:11px 16px;border-radius:13px;background:rgba(8,26,47,.96);border:1px solid var(--line2);color:#c5f4ff;box-shadow:var(--shadow);font-size:11px;transition:.22s}
 .toast.show{opacity:1;transform:translate(-50%,0)}
+.modal-backdrop{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(1,7,18,.72);backdrop-filter:blur(13px)}
+.modal-backdrop.hidden{display:none!important}
+.modal{width:min(900px,96vw);max-height:90vh;display:flex;flex-direction:column;border-radius:22px;overflow:hidden;background:var(--side)}
+.modal-head{display:flex;align-items:center;justify-content:space-between;padding:17px 20px;border-bottom:1px solid var(--line);flex-shrink:0}
+.modal-title{font-size:14px;font-weight:750}.modal-subtitle{font-size:10px;color:var(--muted);margin-top:4px}
+.modal-content{overflow:auto;padding:18px;min-height:0}
+.modal-content .field{margin-bottom:6px}.modal-content .stack{margin-top:10px}
+.modal-content .card{margin-bottom:10px}.modal-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.workspace-tool-row{display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:12px;background:var(--panel3);padding:10px}
+.workspace-tool-row>div{min-width:0;flex:1}.workspace-tool-row strong{font-size:10px}.workspace-tool-row small{display:block;color:var(--muted);font-size:9px;margin-top:4px}
+#visual-crop-stage{position:relative;max-width:100%;margin:12px auto;touch-action:none;user-select:none}
+#visual-crop-image{display:block;width:100%;height:auto;max-height:62vh;object-fit:contain;border-radius:10px}
+#visual-crop-canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.admin-error{padding:8px 10px;border:1px solid var(--line);border-radius:9px;color:var(--muted);font:9px Consolas,monospace;overflow-wrap:anywhere}
+.focus-mode .core-banner,.focus-mode .quick-chips,.focus-mode .telemetry{display:none!important}
+.focus-mode .shell{grid-template-columns:220px minmax(0,1fr)}
+@media(max-width:780px){.modal-backdrop{padding:8px}.modal{width:98vw;max-height:96vh}.modal-content{padding:12px}}
+
 .hidden{display:none!important}
 ::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-thumb{background:rgba(56,189,248,.25);border-radius:999px}::-webkit-scrollbar-track{background:transparent}
 @media(max-width:1180px){.shell{grid-template-columns:220px minmax(350px,1fr)}.telemetry{display:none}}
@@ -328,7 +346,8 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   const state = { apiReady:false, busy:false, data:null, toastTimer:null, eventRows:[] };
   const titles = {
     command:["Command Centre","Local intelligence and desktop controls"],
-    voice:["Voice & Audio","Local speech output, profiles and alarm sounds"],
+    voice:["Voice & Audio","Local speech output, character profiles and alarm sounds"],
+    tools:["Tools & Companion","Visual Explain, Cursor Companion and assistant utilities"],
     tasks:["Tasks & Automation","Timers, reminders and your local job queue"],
     knowledge:["Knowledge Base","Notes, explicit memories and Workspace utilities"],
     diagnostics:["System Diagnostics","Live Windows telemetry and local Ollama status"],
@@ -358,8 +377,10 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     document.querySelectorAll(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));
     $("header-title").textContent=titles[name][0];$("header-subtitle").textContent=titles[name][1];
     if(name==="tasks"){refreshTasks();refreshStopwatch();}
-    if(name==="knowledge"){refreshMemories();refreshConversations();$("notes-output").textContent="";}
-    if(name==="diagnostics")refreshModelManager();
+    if(name==="knowledge"){refreshMemories();refreshNotes();refreshConversations();refreshWorkspace();}
+    if(name==="tools")refreshTools();
+    if(name==="diagnostics"){refreshModelManager();refreshDiagnostics();}
+    if(name==="settings")applyDisplaySettings();
     if(name==="admin")refreshAdmin();
   }
   function appendMessage(role,message,timeLabel){
@@ -432,6 +453,12 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     $("context-select").value=String(data.num_ctx||4096);
     fillSelect("alarm-select",data.alarms||[],"id","name",data.timer_sound_id);
     $("setup-state").textContent=data.setup_completed?"Complete":"Not completed";
+    $("alarm-enabled").classList.toggle("on",!!data.timer_sound_enabled);
+    $("alarm-enabled").setAttribute("aria-checked",String(!!data.timer_sound_enabled));
+    $("window-size").value=String(data.window_geometry||"1360x860").split("+")[0];
+    $("scale-select").value=String(data.ui_scale_percent||100);
+    document.documentElement.style.zoom=String((data.ui_scale_percent||100)/100);
+    $("command-input").value=$("command-input").value||data.composer_draft||"";
     $("profile-select").value=data.profile||"J.A.R.V.I.S.";
     renderTelemetry(data);
     $("messages").replaceChildren();
@@ -538,7 +565,16 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
       $("admin-submit").textContent=status.configured?"Unlock admin":"Set owner password";
       if(status.unlocked){
         const result=await call("get_admin_stats");
-        if(result.ok){const s=result.stats;$("admin-files").textContent=s.source_files;$("admin-loc").textContent=Number(s.total_lines_of_code||0).toLocaleString();$("admin-errors").textContent=s.errors_found;$("admin-more").textContent="Version "+s.version+" · Model "+s.model+" · "+s.stats_source+" · Log "+s.log_size_bytes+" bytes";}
+        if(result.ok){
+          const s=result.stats;
+          $("admin-files").textContent=s.source_files;
+          $("admin-loc").textContent=Number(s.total_lines_of_code||0).toLocaleString();
+          $("admin-errors").textContent=s.errors_found;
+          $("admin-more").textContent="Version "+s.version+" · Model "+s.model+" · "+s.stats_source+" · Log "+s.log_size_bytes+" bytes";
+          $("admin-recent-errors").replaceChildren();
+          (s.recent_errors||[]).forEach(value=>{const item=document.createElement("div");item.className="admin-error";item.textContent=value;$("admin-recent-errors").append(item);});
+          if(!(s.recent_errors||[]).length)$("admin-recent-errors").textContent="No matching recent error records.";
+        }
       }
     }catch(error){$("admin-status").textContent=error.message;}
   }
@@ -553,7 +589,11 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
         case "conversation_cleared":$("messages").replaceChildren();appendMessage("assistant","Conversation cleared. Your notes and Memory Vault were left untouched.");toast("Current conversation cleared.");refreshConversations();break;
         case "conversation_loaded":$("messages").replaceChildren();(p.transcript||[]).forEach(row=>appendMessage(row[0],row[1]));toast("Conversation restored.");break;
         case "model_pull_progress":$("model-progress").textContent=(p.model||"Model")+": "+(p.status||"Working")+" — "+(p.percent||0)+"%";break;
-        case "model_pull_complete":$("model-progress").textContent=p.ok?"Installed "+p.model:(p.error||"Model download failed.");if(p.ok)refreshState();break;
+        case "model_pull_complete":$("model-progress").textContent=p.ok?"Installed "+p.model:(p.error||"Model download failed.");if(p.ok)refreshState();$("pull-model").disabled=false;break;
+        case "reply_draft_complete":$("reply-status").textContent=p.ok?"Draft ready. Review it before copying.":p.error;if(p.ok)$("reply-draft").value=p.draft||"";break;
+        case "onscreen_helper_complete":$("helper-status").textContent=p.ok?p.answer:p.error;break;
+        case "ui_scale_changed":document.documentElement.style.zoom=String((p.percent||100)/100);$("scale-select").value=String(p.percent||100);break;
+        case "visual_capture_ready":openVisualCrop(p);break;
         case "activity":logEvent(p.text);toast(p.text);break;
         case "theme_changed":document.documentElement.dataset.theme=p.theme;break;
       }
@@ -561,6 +601,8 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   };
   document.querySelectorAll(".nav-btn").forEach(button=>button.addEventListener("click",()=>showView(button.dataset.view)));
   $("command-form").addEventListener("submit",event=>{event.preventDefault();sendMessage($("command-input").value);});
+  let draftSaveTimer=null;
+  $("command-input").addEventListener("input",()=>{clearTimeout(draftSaveTimer);draftSaveTimer=setTimeout(()=>call("save_composer_draft",$("command-input").value).catch(()=>{}),500);});
   $("command-input").addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();$("command-form").requestSubmit();}});
   document.querySelectorAll("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{showView("command");sendMessage(button.dataset.prompt);}));
   $("reset-chat").addEventListener("click",async()=>{if(!confirm("Clear the current conversation? Your notes and saved memories will remain."))return;try{const r=await call("clear_conversation");if(!r.ok)toast(r.error);}catch(e){toast(e.message);}});
@@ -576,16 +618,21 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   $("cancel-timers").addEventListener("click",async()=>{try{const r=await call("cancel_timers");$("timer-status").textContent=r.message;refreshTelemetry();}catch(e){toast(e.message);}});
   $("add-reminder").addEventListener("click",async()=>{try{const r=await call("create_reminder",$("reminder-input").value);$("reminder-status").textContent=r.ok?"Reminder saved.":r.error;if(r.ok){$("reminder-input").value="";refreshTasks();}}catch(e){toast(e.message);}});
   $("add-job").addEventListener("click",async()=>{try{const r=await call("add_job",$("job-title").value,$("job-description").value);toast(r.ok?"Job added.":r.error);if(r.ok){$("job-title").value="";$("job-description").value="";refreshTasks();}}catch(e){toast(e.message);}});
-  $("save-note").addEventListener("click",async()=>{try{const r=await call("take_note",$("note-input").value);$("notes-output").textContent=r.ok?"Note saved.":r.error;if(r.ok)$("note-input").value="";}catch(e){toast(e.message);}});
-  $("read-notes").addEventListener("click",async()=>{try{$("notes-output").textContent=await call("read_notes");}catch(e){toast(e.message);}});
-  $("add-memory").addEventListener("click",async()=>{try{const r=await call("add_memory",$("memory-input").value,"General");toast(r.ok?"Memory saved.":r.error);if(r.ok){$("memory-input").value="";refreshMemories();}}catch(e){toast(e.message);}});
+  $("save-note").addEventListener("click",saveManagedNote);
+  $("new-note").addEventListener("click",()=>{$("note-title").value="";$("note-input").value="";state.selectedNoteName="";});
+  $("delete-note").addEventListener("click",deleteManagedNote);
+  $("note-search").addEventListener("input",()=>refreshNotes($("note-search").value));
+  $("add-memory").addEventListener("click",saveManagedMemory);
+  $("new-memory").addEventListener("click",clearMemoryEditor);
+  $("delete-memory").addEventListener("click",deleteManagedMemory);
   $("memory-search").addEventListener("input",()=>refreshMemories($("memory-search").value));
   $("run-workspace").addEventListener("click",async()=>{try{const r=await call("run_workspace_command",$("workspace-command").value);$("workspace-output").textContent=r.ok?r.result:r.error;}catch(e){toast(e.message);}});
   $("clear-conversation").addEventListener("click",async()=>{if(confirm("Clear the current conversation only?")){try{await call("clear_conversation");showView("command");}catch(e){toast(e.message);}}});
   $("refresh-state").addEventListener("click",refreshState);
   $("save-model").addEventListener("click",async()=>{try{const r=await call("set_model",$("model-select").value,Number($("context-select").value));$("model-status").textContent=r.ok?"Saved "+r.model+" with "+r.num_ctx+" context.":r.error;if(r.ok){$("hero-model").textContent=r.model;$("settings-model").textContent=r.model;}}catch(e){toast(e.message);}});
   $("theme-select").addEventListener("change",async()=>{try{const r=await call("set_theme",$("theme-select").value);if(r.ok)document.documentElement.dataset.theme=r.theme;else toast(r.error);}catch(e){toast(e.message);}});
-  $("complete-setup").addEventListener("click",async()=>{try{const d=state.data||{};const r=await call("save_setup",d.model||$("model-select").value,Number(d.num_ctx||$("context-select").value),$("theme-select").value,$("profile-select").value,$("voice-toggle").classList.contains("on"));toast(r.ok?"Setup marked complete.":r.error);if(r.ok)$("setup-state").textContent="Complete";}catch(e){toast(e.message);}});
+  $("complete-setup").addEventListener("click",()=>openSetupWizard());
+  $("open-setup-settings").addEventListener("click",()=>openSetupWizard());
   $("admin-submit").addEventListener("click",async()=>{try{const password=$("admin-password").value;const status=await call("get_admin_status");let r;if(status.configured)r=await call("unlock_admin",password);else r=await call("setup_admin_password",password,$("admin-confirm").value);$("admin-status").textContent=r.ok?"Owner access granted.":r.error||"Authentication failed.";if(r.ok){$("admin-password").value="";$("admin-confirm").value="";refreshAdmin();}}catch(e){toast(e.message);}});
   document.querySelectorAll("[data-stopwatch]").forEach(button=>button.addEventListener("click",async()=>{
     const action=button.dataset.stopwatch;
@@ -602,8 +649,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   $("generate-reply").addEventListener("click",async()=>{
     $("reply-status").textContent="Generating a draft with your local model…";
     try{const result=await call("create_reply_draft",$("reply-source").value,$("reply-tone").value,$("reply-context").value);
-      $("reply-status").textContent=result.ok?"Draft ready. Review it before copying.":result.error;
-      if(result.ok)$("reply-draft").value=result.draft;
+      $("reply-status").textContent=result.ok?"Generating on the local model…":result.error;
     }catch(error){$("reply-status").textContent=error.message;}
   });
   $("copy-reply").addEventListener("click",async()=>{
@@ -616,14 +662,17 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     catch(error){$("conversation-status").textContent=error.message;}
   });
   $("export-conversation").addEventListener("click",async()=>{
-    try{const result=await call("export_conversation");$("conversation-status").textContent=result.ok?"Exported to "+result.path:(result.error||"Export cancelled.");}
+    try{const result=await call("export_conversation",$("export-format").value);$("conversation-status").textContent=result.ok?"Exported to "+result.path:(result.error||"Export cancelled.");}
     catch(error){$("conversation-status").textContent=error.message;}
   });
+  $("pin-conversation").addEventListener("click",pinConversation);
+  $("delete-conversation").addEventListener("click",deleteConversation);
   $("pull-model").addEventListener("click",async()=>{
     const name=$("catalogue-model").value;if(!name)return;
     $("model-progress").textContent="Preparing local Ollama download…";
-    try{const result=await call("pull_model",name);$("model-progress").textContent=result.ok?"Installed "+result.model:result.error;if(result.ok)refreshState();}
-    catch(error){$("model-progress").textContent=error.message;}
+    $("pull-model").disabled=true;
+    try{const result=await call("pull_model",name);$("model-progress").textContent=result.ok?"Download started for "+name:result.error;if(!result.ok)$("pull-model").disabled=false;}
+    catch(error){$("pull-model").disabled=false;$("model-progress").textContent=error.message;}
   });
   $("delete-model").addEventListener("click",async()=>{
     const name=$("model-select").value;if(!name)return;
@@ -632,7 +681,404 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     catch(error){$("model-status").textContent=error.message;}
   });
   $("admin-lock").addEventListener("click",async()=>{try{await call("lock_admin");refreshAdmin();toast("Owner session locked.");}catch(e){toast(e.message);}});
-  $("clock").textContent="--:--:--";
+  $("admin-open-log").addEventListener("click",()=>openLog("admin-status"));
+
+  // Full-fidelity views and dialogs migrated from the original desktop interface.
+  state.selectedMemoryId=null;state.selectedNoteName="";state.selectedConversation=null;state.focusMode=false;state.visualCrop=null;
+  function setStatus(id,message){const el=$(id);if(el)el.textContent=String(message||"");}
+  function make(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=String(text);return el;}
+  function modal(title,subtitle){
+    $("modal-title").textContent=title;$("modal-subtitle").textContent=subtitle||"";
+    $("modal-content").replaceChildren();$("app-modal").classList.remove("hidden");return $("modal-content");
+  }
+  function closeModal(){
+    $("app-modal").classList.add("hidden");$("modal-content").replaceChildren();
+  }
+  $("modal-close").addEventListener("click",closeModal);
+  $("app-modal").addEventListener("click",e=>{if(e.target===$("app-modal"))closeModal();});
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape"&&!$("app-modal").classList.contains("hidden"))closeModal();
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openPalette();}
+    if(e.ctrlKey&&e.shiftKey&&e.code==="Space"){e.preventDefault();toggleCursorWindow();}
+  });
+  function actionButton(label,fn,kind){
+    const b=make("button",kind||"action-btn",label);b.type="button";b.addEventListener("click",fn);return b;
+  }
+  function addLabel(parent,text){parent.append(make("label","field-label",text));}
+  function addField(parent,id,placeholder,value,tag){
+    const el=make(tag||"input","field");el.id=id;el.placeholder=placeholder||"";if(value!==undefined)el.value=value;parent.append(el);return el;
+  }
+  async function refreshNotes(query){
+    try{
+      const rows=await call("get_notes",query||"");$("notes-list").replaceChildren();
+      if(!rows.length)$("notes-list").append(make("div","subtle","No saved notes found."));
+      rows.forEach(row=>{
+        const item=make("button","stack-row");item.type="button";item.style.width="100%";item.style.textAlign="left";
+        const info=make("span");const title=make("strong","",row.name);const preview=make("small","",String(row.content||"").replace(/\s+/g," ").slice(0,110));info.append(title,preview);item.append(info);
+        item.addEventListener("click",()=>{state.selectedNoteName=row.name;$("note-title").value=row.name;$("note-input").value=row.content||"";});
+        $("notes-list").append(item);
+      });
+    }catch(e){setStatus("notes-output",e.message);}
+  }
+  async function saveManagedNote(){
+    try{
+      const r=await call("save_note",$("note-title").value,$("note-input").value);
+      setStatus("notes-output",r.ok?"Note saved on this PC.":r.error);
+      if(r.ok){state.selectedNoteName=r.note.name;$("note-title").value=r.note.name;refreshNotes($("note-search").value);}
+    }catch(e){setStatus("notes-output",e.message);}
+  }
+  async function deleteManagedNote(){
+    if(!state.selectedNoteName){setStatus("notes-output","Select a saved note first.");return;}
+    if(!confirm("Delete this note from your local J.A.R.V.I.S. notes?"))return;
+    try{const r=await call("delete_note",state.selectedNoteName);setStatus("notes-output",r.ok?"Note deleted.":r.error);if(r.ok){state.selectedNoteName="";$("note-title").value="";$("note-input").value="";refreshNotes($("note-search").value);}}
+    catch(e){setStatus("notes-output",e.message);}
+  }
+  function clearMemoryEditor(){
+    state.selectedMemoryId=null;$("memory-category").value="General";$("memory-input").value="";$("memory-pinned").checked=false;
+  }
+  async function saveManagedMemory(){
+    try{
+      const content=$("memory-input").value,category=$("memory-category").value||"General",pinned=$("memory-pinned").checked;
+      const r=state.selectedMemoryId
+        ?await call("update_memory",state.selectedMemoryId,content,category,pinned)
+        :await call("add_memory",content,category,pinned);
+      toast(r.ok?"Memory saved on this PC.":r.error);
+      if(r.ok){state.selectedMemoryId=r.memory.id;refreshMemories($("memory-search").value);}
+    }catch(e){toast(e.message);}
+  }
+  async function deleteManagedMemory(){
+    if(!state.selectedMemoryId){toast("Select a memory first.");return;}
+    if(!confirm("Delete this saved memory from the Memory Vault?"))return;
+    try{const r=await call("delete_memory",state.selectedMemoryId);toast(r.ok?"Memory deleted.":r.error);if(r.ok){clearMemoryEditor();refreshMemories($("memory-search").value);}}
+    catch(e){toast(e.message);}
+  }
+  async function refreshMemories(query){
+    try{
+      const rows=await call("get_memories",query||"");$("memory-list").replaceChildren();
+      if(!rows.length)$("memory-list").append(make("div","subtle","No saved memories found."));
+      rows.forEach(item=>{
+        const row=make("div","stack-row");const info=make("button");info.type="button";info.style.cssText="flex:1;min-width:0;text-align:left;background:none;border:0;color:inherit;padding:0";
+        const title=make("strong","",(item.pinned?"★ ":"")+item.content);const small=make("small","",item.category||"General");info.append(title,small);
+        info.addEventListener("click",()=>{state.selectedMemoryId=item.id;$("memory-category").value=item.category||"General";$("memory-input").value=item.content||"";$("memory-pinned").checked=!!item.pinned;});
+        const pin=actionButton(item.pinned?"Unpin":"Pin",async()=>{const r=await call("set_memory_pinned",item.id,!item.pinned);if(!r.ok)toast(r.error);refreshMemories($("memory-search").value);});
+        row.append(info,pin);$("memory-list").append(row);
+      });
+    }catch(e){toast(e.message);}
+  }
+  async function refreshConversations(){
+    try{
+      const rows=await call("get_conversations");const options=rows.map(row=>({...row,label:(row.pinned?"★ ":"")+row.title+" · "+String(row.updated_at||"").slice(0,16).replace("T"," ")}));
+      fillSelect("conversation-select",options,"id","label");
+      if(!options.length){const opt=make("option","","No saved conversations");opt.value="";$("conversation-select").append(opt);}
+      state.conversationRows=rows;
+    }catch(e){setStatus("conversation-status",e.message);}
+  }
+  async function pinConversation(){
+    const row=(state.conversationRows||[]).find(item=>item.id===$("conversation-select").value);
+    if(!row)return;
+    const result=await call("set_conversation_pinned",row.id,!row.pinned);
+    setStatus("conversation-status",result.ok?(row.pinned?"Conversation unpinned.":"Conversation pinned."):result.error);refreshConversations();
+  }
+  async function deleteConversation(){
+    const id=$("conversation-select").value;if(!id)return;
+    if(!confirm("Permanently delete this saved conversation? Notes and Memory Vault entries are not affected."))return;
+    const result=await call("delete_conversation",id);setStatus("conversation-status",result.ok?"Conversation deleted.":result.error);refreshConversations();
+  }
+  async function refreshWorkspace(){
+    try{
+      const all=await call("get_workspace_catalogue");const cats=[...new Set(all.map(x=>x.category))].sort();
+      const current=$("workspace-category").value||"All categories";
+      fillSelect("workspace-category",[{category:"All categories"},...cats.map(category=>({category}))],"category","category",current);
+      renderWorkspace();
+    }catch(e){setStatus("workspace-output",e.message);}
+  }
+  async function renderWorkspace(){
+    try{
+      const rows=await call("get_workspace_catalogue",$("workspace-search").value,$("workspace-category").value||"All categories");
+      $("workspace-list").replaceChildren();
+      if(!rows.length)$("workspace-list").append(make("div","subtle","No tools match your search."));
+      rows.forEach(item=>{
+        const row=make("div","workspace-tool-row");const info=make("div");info.append(make("strong","",item.title),make("small","",item.category+" · "+item.description));
+        row.append(info,actionButton("Use example",()=>sendMessage(item.command||item.title)));
+        $("workspace-list").append(row);
+      });
+      setStatus("workspace-output",rows.length+" tool(s) shown. 45 tools are available across the local Workspace library.");
+    }catch(e){setStatus("workspace-output",e.message);}
+  }
+  async function refreshTools(){
+    await refreshModelManager();
+    await refreshConversations();
+    setStatus("visual-status","Visual Explain uses one explicit capture. Select a region before sending it to Ollama.");
+  }
+  function openPalette(){
+    const content=modal("Command Palette","Search the complete set of J.A.R.V.I.S. screens and shortcuts.");
+    const input=addField(content,"palette-search","Type to filter commands…");
+    const list=make("div","stack");content.append(list);
+    const commands=[
+      ["Command Centre",()=>showView("command")],["Voice & Audio",()=>showView("voice")],
+      ["Tasks & Automation",()=>showView("tasks")],["Knowledge Base",()=>showView("knowledge")],
+      ["Tools & Companion",()=>showView("tools")],["System Diagnostics",()=>showView("diagnostics")],
+      ["Settings",()=>showView("settings")],["Owner Admin",()=>showView("admin")],
+      ["New conversation",async()=>call("clear_conversation")],["Conversation history",()=>{showView("knowledge");}],
+      ["Memory Vault",()=>{showView("knowledge");$("memory-search").focus();}],
+      ["Quick Notes",()=>{showView("knowledge");$("note-search").focus();}],
+      ["AI Model Manager",()=>showView("diagnostics")],["Assistant settings",()=>showView("settings")],
+      ["Explore Workspace",()=>{showView("knowledge");$("workspace-search").focus();}],
+      ["Cursor Companion",toggleCursorWindow],["Visual Explain",()=>showView("tools")],
+      ["On-screen Helper",()=>showView("tools")],["Contextual Reply Writer",()=>{showView("knowledge");$("reply-source").focus();}],
+      ["Agent Job Centre",openJobCentre],["Spotify Controls",openSpotifyControls],
+      ["Smart Setup Wizard",openSetupWizard],["Export conversation",async()=>call("export_conversation","md")],
+      ["Toggle Focus Mode",toggleFocusMode]
+    ];
+    function render(){
+      list.replaceChildren();const q=input.value.trim().toLowerCase();
+      commands.filter(item=>!q||item[0].toLowerCase().includes(q)).forEach(([name,run])=>{
+        const b=actionButton(name,()=>{closeModal();run();});b.style.textAlign="left";list.append(b);
+      });
+    }
+    input.addEventListener("input",render);render();input.focus();
+  }
+  function toggleFocusMode(){
+    state.focusMode=!state.focusMode;document.body.classList.toggle("focus-mode",state.focusMode);
+    $("focus-mode").textContent=state.focusMode?"◲":"◱";
+  }
+  async function toggleCursorWindow(){
+    try{const r=await call("toggle_cursor_companion");toast(r.ok?(r.visible===false?"Cursor Companion hidden.":"Cursor Companion opened."):r.error);}
+    catch(e){toast(e.message);}
+  }
+  function openSetupWizard(){
+    const content=modal("Smart Setup Wizard","Choose your local assistant preferences. No model is downloaded by this wizard; the model must already be installed in Ollama.");
+    const d=state.data||{};
+    addLabel(content,"Installed local Ollama model");const model=addField(content,"setup-model","Model name",d.model||"");
+    fillSelect("setup-model",((d.models||[]).map(name=>({name}))),"name","name",d.model);
+    addLabel(content,"Context size");const context=make("select","field");context.id="setup-context";
+    [2048,4096,8192,12288,16384].forEach(n=>{const o=make("option","",String(n));o.value=String(n);context.append(o);});
+    context.value=String(d.num_ctx||8192);content.append(context);
+    addLabel(content,"Window dimensions");const geometry=make("select","field");geometry.id="setup-geometry";
+    ["1024x640","1280x800","1360x860","1440x900","1600x900","1920x1080"].forEach(s=>{const o=make("option","",s);o.value=s;geometry.append(o);});
+    geometry.value=String(d.window_geometry||"1360x860").split("+")[0];content.append(geometry);
+    addLabel(content,"Theme");const theme=make("select","field");theme.id="setup-theme";
+    ["midnight","arctic","emerald","violet","crimson","amber"].forEach(v=>{const o=make("option","",v[0].toUpperCase()+v.slice(1));o.value=v;theme.append(o);});
+    theme.value=d.theme||"midnight";content.append(theme);
+    addLabel(content,"Character profile");const profile=make("select","field");profile.id="setup-profile";
+    (d.profiles||[]).forEach(p=>{const o=make("option","",p.name);o.value=p.name;profile.append(o);});
+    profile.value=d.profile||"J.A.R.V.I.S.";content.append(profile);
+    const voice=make("input");voice.type="checkbox";voice.id="setup-voice";voice.checked=!!d.voice_enabled;
+    const label=make("label");label.append(voice,document.createTextNode(" Enable spoken responses"));content.append(label);
+    const status=make("div","status-text");status.id="setup-status";content.append(status);
+    const buttons=make("div","modal-actions");
+    buttons.append(actionButton("Save setup",async()=>{
+      status.textContent="Saving settings…";
+      try{const result=await call("save_setup",model.value,Number(context.value),theme.value,profile.value,voice.checked,geometry.value);
+        status.textContent=result.ok?"Setup saved on this PC.":result.error;
+        if(result.ok){closeModal();refreshState();}
+      }catch(e){status.textContent=e.message;}
+    },"primary-btn"));
+    buttons.append(actionButton("Skip setup",async()=>{const result=await call("skip_setup");if(result.ok){closeModal();refreshState();}else status.textContent=result.error;}));
+    buttons.append(actionButton("Close",closeModal));content.append(buttons);
+  }
+  async function refreshDiagnostics(){
+    try{const d=await call("get_diagnostics_summary");state.diagnostics=d;setStatus("diagnostics-status","Live diagnostics updated.");}
+    catch(e){setStatus("diagnostics-status",e.message);}
+  }
+  async function copyDiagnostics(){
+    try{const d=state.diagnostics||await call("get_diagnostics_summary");const text=Object.entries(d).map(([k,v])=>k+": "+(v??"Unavailable")).join("\n");
+      const result=await call("copy_to_clipboard",text);setStatus("diagnostics-status",result.ok?"Diagnostics copied.":result.error);}
+    catch(e){setStatus("diagnostics-status",e.message);}
+  }
+  async function openLog(id){
+    try{const result=await call("open_log_file");setStatus(id,result.ok?"Opened "+result.path:(result.error||result.path));}
+    catch(e){setStatus(id,e.message);}
+  }
+  async function refreshVoices(){
+    try{const d=await call("get_state");fillSelect("voice-select",d.voices||[],"id","name",d.voice_id);}
+    catch(e){setStatus("voice-status",e.message);}
+  }
+  async function createProfile(){
+    try{
+      const result=await call("add_profile",$("custom-profile-name").value,$("custom-profile-instructions").value);
+      if(!result.ok){setStatus("profile-status",result.error);return;}
+      toast("Custom character profile saved.");
+      const d=await call("get_state");fillSelect("profile-select",d.profiles||[],"name","name",result.profile.name);
+      $("custom-profile-name").value="";$("custom-profile-instructions").value="";
+      const active=await call("set_profile",result.profile.name);setStatus("profile-status",active.ok?"Selected "+active.profile:active.error);
+    }catch(e){setStatus("profile-status",e.message);}
+  }
+  async function refreshTasks(){
+    try{
+      const reminders=await call("get_reminders",true);$("reminder-list").replaceChildren();
+      if(!reminders.length)$("reminder-list").append(make("div","subtle","No reminders have been saved."));
+      reminders.forEach(item=>{
+        const row=make("div","stack-row");const info=make("div");info.append(make("strong","",item.title||"Reminder"),make("small","",(item.dismissed?"Dismissed · ":"Due · ")+(item.due||"")));
+        row.append(info);
+        if(!item.dismissed)row.append(actionButton("Dismiss",async()=>{const r=await call("dismiss_reminder",item.id);toast(r.ok?"Reminder dismissed.":r.error);refreshTasks();}));
+        row.append(actionButton("Delete",async()=>{if(!confirm("Delete this reminder?"))return;const r=await call("delete_reminder",item.id);toast(r.ok?"Reminder deleted.":r.error);refreshTasks();},"danger-btn"));
+        $("reminder-list").append(row);
+      });
+      const jobs=await call("get_jobs");$("job-list").replaceChildren();
+      if(!jobs.length)$("job-list").append(make("div","subtle","No jobs in the queue."));
+      jobs.slice(0,8).forEach(job=>{
+        const row=make("div","stack-row");const info=make("div");info.append(make("strong","",job.title),make("small","",job.status+" · "+(job.progress||0)+"%"));
+        const op=job.status==="queued"?"start":job.status==="in_progress"?"review":job.status==="review"?"approve":"";
+        row.append(info);
+        if(op)row.append(actionButton(op==="start"?"Start":op==="review"?"Review":"Approve",async()=>{
+          let value="";
+          if(op==="review"){value=prompt("Enter the result summary to submit for review:")||"";if(!value)return;}
+          if(op==="approve"&&!confirm("Approve this reviewed job as complete?"))return;
+          const result=await call("update_job",job.id,op,value);toast(result.ok?"Job updated.":result.error);refreshTasks();
+        }));
+        if(!["completed","cancelled"].includes(job.status))row.append(actionButton("Cancel",async()=>{const result=await call("update_job",job.id,"cancel");toast(result.ok?"Job cancelled.":result.error);refreshTasks();},"danger-btn"));
+        $("job-list").append(row);
+      });
+    }catch(e){toast(e.message);}
+  }
+  async function addManualReminder(){
+    const title=prompt("Reminder title");if(!title)return;
+    const due=prompt("Local due date/time (YYYY-MM-DD HH:MM)",new Date(Date.now()+3600000).toISOString().slice(0,16).replace("T"," "));
+    if(!due)return;
+    try{const parsed=new Date(due.replace(" ","T"));if(Number.isNaN(parsed.getTime()))throw new Error("Enter a valid local date and time.");
+      const iso=parsed.toISOString();const r=await call("create_reminder_at",title,iso);toast(r.ok?"Reminder saved.":r.error);refreshTasks();}
+    catch(e){toast(e.message);}
+  }
+  async function refreshWorkspace(){
+    try{
+      const rows=await call("get_workspace_catalogue");const cats=[...new Set(rows.map(x=>x.category))].sort();
+      fillSelect("workspace-category",[{value:"All categories",label:"All categories"},...cats.map(x=>({value:x,label:x}))],"value","label","All categories");
+      renderWorkspace();
+    }catch(e){setStatus("workspace-output",e.message);}
+  }
+  async function renderWorkspace(){
+    try{
+      const rows=await call("get_workspace_catalogue",$("workspace-search").value,$("workspace-category").value||"All categories");
+      $("workspace-list").replaceChildren();
+      if(!rows.length)$("workspace-list").append(make("div","subtle","No tools match your search."));
+      rows.forEach(item=>{
+        const row=make("div","workspace-tool-row");const info=make("div");info.append(make("strong","",item.title),make("small","",item.category+" · "+item.description));
+        row.append(info,actionButton("Use example",()=>{showView("command");sendMessage(item.command||item.title);}));
+        $("workspace-list").append(row);
+      });
+      setStatus("workspace-output",rows.length+" matching tools.");
+    }catch(e){setStatus("workspace-output",e.message);}
+  }
+  async function openSpotifyControls(){
+    const content=modal("Spotify Controls","Full Spotify remote. Volume controls affect Spotify's own Windows audio session only; media keys may go to the active media app.");
+    const status=make("div","status-text","Ready.");content.append(status);
+    const controls=make("div","modal-actions");
+    for(const [label,action] of [["Open Spotify","open"],["Previous","previous"],["Play / Pause","play_pause"],["Next","next"]])
+      controls.append(actionButton(label,async()=>{const r=await call("spotify_action",action);status.textContent=r.result||r.error;}));
+    content.append(controls);
+    addLabel(content,"Search Spotify");const search=addField(content,"spotify-query","Artist, track, album or playlist…");
+    content.append(actionButton("Search",async()=>{const r=await call("spotify_action","search",search.value);status.textContent=r.result||r.error;}));
+    addLabel(content,"Spotify-only volume");const range=make("input");range.type="range";range.min="0";range.max="100";range.value="50";range.style.width="100%";content.append(range);
+    const readout=make("div","subtle","Volume not yet read.");content.append(readout);
+    const volumeActions=make("div","modal-actions");
+    volumeActions.append(actionButton("−5%",async()=>{const r=await call("spotify_action","volume_down","",5);status.textContent=r.result||r.error;refreshVolume();}));
+    volumeActions.append(actionButton("+5%",async()=>{const r=await call("spotify_action","volume_up","",5);status.textContent=r.result||r.error;refreshVolume();}));
+    volumeActions.append(actionButton("Set volume",async()=>{const r=await call("spotify_action","set_volume","",Number(range.value));status.textContent=r.result||r.error;refreshVolume();}));
+    volumeActions.append(actionButton("Mute / Unmute",async()=>{const s=await call("get_spotify_volume_state");const r=await call("spotify_action",s.state&&s.state.muted?"unmute":"mute");status.textContent=r.result||r.error;refreshVolume();}));
+    content.append(volumeActions);
+    async function refreshVolume(){const r=await call("get_spotify_volume_state");if(r.ok&&r.state){range.value=String(r.state.volume);readout.textContent="Spotify volume "+r.state.volume+"% · "+(r.state.muted?"Muted":"Unmuted");}else readout.textContent="Start playback in Spotify to read its app volume.";}
+    range.addEventListener("change",async()=>{const r=await call("spotify_action","set_volume","",Number(range.value));status.textContent=r.result||r.error;refreshVolume();});
+    await refreshVolume();
+  }
+  async function openJobCentre(){
+    const content=modal("Agent Job Centre","Manage the local job queue. Jobs require your review and approval and do not execute unattended.");
+    const create=make("div","grid");const title=addField(create,"job-modal-title","Job title");const description=addField(create,"job-modal-description","Description (optional)");content.append(create);
+    content.append(actionButton("Create job",async()=>{const r=await call("add_job",title.value,description.value);if(r.ok){title.value="";description.value="";refreshJobs();}else toast(r.error);},"primary-btn"));
+    const list=make("div","stack");list.id="job-modal-list";content.append(list);
+    async function refreshJobs(){
+      const rows=await call("get_jobs");list.replaceChildren();
+      if(!rows.length)list.append(make("div","subtle","No jobs have been created."));
+      rows.forEach(item=>{
+        const row=make("div","workspace-tool-row");const info=make("div");info.append(make("strong","",item.title),make("small","",item.status+" · "+(item.progress||0)+"% · "+item.description));
+        row.append(info);
+        if(item.status==="queued")row.append(actionButton("Start",async()=>{await call("update_job",item.id,"start");refreshJobs();}));
+        if(item.status==="in_progress"){
+          row.append(actionButton("Progress",async()=>{const n=Number(prompt("Progress from 1 to 99",String(item.progress||1)));if(!Number.isFinite(n)||n<1||n>99)return;const r=await call("update_job",item.id,"progress",n);if(!r.ok)toast(r.error);refreshJobs();}));
+          row.append(actionButton("Submit for review",async()=>{const v=prompt("Result summary");if(!v)return;const r=await call("update_job",item.id,"review",v);if(!r.ok)toast(r.error);refreshJobs();}));
+        }
+        if(item.status==="review")row.append(actionButton("Approve",async()=>{if(!confirm("Approve this job as complete?"))return;await call("update_job",item.id,"approve");refreshJobs();}));
+        if(!["completed","cancelled"].includes(item.status))row.append(actionButton("Cancel",async()=>{await call("update_job",item.id,"cancel");refreshJobs();},"danger-btn"));
+        list.append(row);
+      });
+    }
+    await refreshJobs();
+  }
+  function openVisualCrop(data){
+    state.visualCrop={data,width:data.width,height:data.height,start:null,rect:null};
+    const content=modal("Visual Explain — Select Region","Drag a box over the part of your screen you want explained. Only this chosen crop is sent to your local vision-capable Ollama model.");
+    const stage=make("div");stage.id="visual-crop-stage";
+    const img=make("img");img.id="visual-crop-image";img.src=data.data_url;img.alt="One-time desktop capture";
+    const canvas=make("canvas");canvas.id="visual-crop-canvas";canvas.width=data.width;canvas.height=data.height;
+    stage.append(img,canvas);content.append(stage);
+    const status=make("div","status-text","Drag to select a region, then choose Explain selection.");content.append(status);
+    const actions=make("div","modal-actions");content.append(actions);
+    img.addEventListener("load",()=>{canvas.style.width=img.clientWidth+"px";canvas.style.height=img.clientHeight+"px";stage.style.width=img.clientWidth+"px";stage.style.height=img.clientHeight+"px";});
+    const ctx=canvas.getContext("2d");
+    canvas.addEventListener("pointerdown",e=>{const r=canvas.getBoundingClientRect();state.visualCrop.start={x:e.clientX-r.left,y:e.clientY-r.top};state.visualCrop.rect=null;canvas.setPointerCapture(e.pointerId);});
+    canvas.addEventListener("pointermove",e=>{
+      if(!state.visualCrop.start)return;const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,s=state.visualCrop.start;
+      const sx=canvas.width/canvas.clientWidth,sy=canvas.height/canvas.clientHeight;
+      const rect={x:Math.min(s.x,x)*sx,y:Math.min(s.y,y)*sy,w:Math.abs(x-s.x)*sx,h:Math.abs(y-s.y)*sy};state.visualCrop.rect=rect;
+      ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle="rgba(0,5,15,.32)";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.clearRect(rect.x,rect.y,rect.w,rect.h);ctx.strokeStyle="#00d8ff";ctx.lineWidth=Math.max(2,canvas.width/900);ctx.strokeRect(rect.x,rect.y,rect.w,rect.h);
+    });
+    canvas.addEventListener("pointerup",()=>{state.visualCrop.start=null;const r=state.visualCrop.rect;status.textContent=r&&r.w>=12&&r.h>=12?"Selected region: "+Math.round(r.w)+" × "+Math.round(r.h)+" pixels.":"Select a larger region (at least 12×12 pixels).";});
+    actions.append(actionButton("Cancel",async()=>{await call("cancel_visual_capture");closeModal();}));
+    actions.append(actionButton("Explain selection",async()=>{
+      const r=state.visualCrop&&state.visualCrop.rect;if(!r||r.w<12||r.h<12){status.textContent="Select a larger region first.";return;}
+      status.textContent="Sending the selected crop to local Ollama…";
+      const result=await call("process_visual_region",Math.round(r.x),Math.round(r.y),Math.round(r.w),Math.round(r.h),data.question);
+      if(result.ok){closeModal();showView("command");}else status.textContent=result.error;
+    },"primary-btn"));
+  }
+  async function captureVisual(){
+    const question=$("visual-question").value.trim();if(!question){setStatus("visual-status","Enter what you want J.A.R.V.I.S. to explain.");return;}
+    setStatus("visual-status","Capturing one screen image for your manual selection…");
+    const result=await call("capture_visual_screen",question);setStatus("visual-status",result.ok?"Screen captured. Select the region in the dialog.":result.error);
+  }
+  async function runHelper(){
+    const request=$("helper-request").value.trim();if(!request)return;
+    setStatus("helper-status","Preparing local guidance…");
+    const r=await call("run_on_screen_helper",request);
+    if(!r.ok)setStatus("helper-status",r.error);
+    else if(r.geometry)setStatus("helper-status","J.A.R.V.I.S. resized to "+r.geometry+".");
+    else if(r.percent)setStatus("helper-status","Interface scale set to "+r.percent+"%.");
+    else setStatus("helper-status","Generating guidance with your local model…");
+  }
+  async function addManualReminder(){
+    const title=prompt("Reminder title");if(!title)return;
+    const date=prompt("Local due date and time (YYYY-MM-DD HH:MM)",new Date(Date.now()+3600000).toISOString().slice(0,16).replace("T"," "));
+    if(!date)return;
+    const parsed=new Date(date.replace(" ","T"));
+    if(Number.isNaN(parsed.getTime())){toast("Enter a valid local date and time.");return;}
+    const result=await call("create_reminder_at",title,parsed.toISOString());toast(result.ok?"Reminder saved.":result.error);refreshTasks();
+  }
+  async function applyDisplaySettings(){
+    const d=state.data||{};$("window-size").value=String(d.window_geometry||"1360x860").split("+")[0];$("scale-select").value=String(d.ui_scale_percent||100);
+  }
+  $("open-palette").addEventListener("click",openPalette);$("open-palette-tools").addEventListener("click",openPalette);
+  $("focus-mode").addEventListener("click",toggleFocusMode);
+  $("cursor-shortcut").addEventListener("click",toggleCursorWindow);$("open-cursor-companion").addEventListener("click",toggleCursorWindow);
+  $("open-setup-wizard").addEventListener("click",openSetupWizard);
+  $("open-job-centre").addEventListener("click",openJobCentre);
+  $("capture-visual").addEventListener("click",captureVisual);$("run-helper").addEventListener("click",runHelper);
+  $("reset-scale").addEventListener("click",async()=>{const r=await call("set_ui_scale",100);if(!r.ok)setStatus("helper-status",r.error);});
+  $("find-mood-music").addEventListener("click",async()=>{const r=await call("open_mood_music",$("mood-select").value);setStatus("tool-mood-status",r.result||r.error);});
+  $("alarm-enabled").addEventListener("click",async()=>{const enabled=!$("alarm-enabled").classList.contains("on");const r=await call("set_timer_sound_enabled",enabled);if(r.ok){$("alarm-enabled").classList.toggle("on",enabled);$("alarm-enabled").setAttribute("aria-checked",String(enabled));}else toast(r.error);});
+  $("remove-alarm").addEventListener("click",async()=>{const id=$("alarm-select").value;if(!id.startsWith("custom_")){setStatus("alarm-status","Built-in alarm sounds cannot be removed.");return;}if(!confirm("Remove this imported alarm from this PC?"))return;const r=await call("remove_alarm_sound",id);if(r.ok){fillSelect("alarm-select",r.sounds,"id","name","classic");setStatus("alarm-status","Imported alarm removed.");}else setStatus("alarm-status",r.error);});
+  $("test-alarm").addEventListener("click",async()=>{const r=await call("test_timer_alarm");setStatus("alarm-status",r.ok?"Ten-second alarm test started.":r.error);});
+  $("stop-alarm").addEventListener("click",async()=>{const r=await call("stop_timer_alarm");setStatus("alarm-status",r.ok?"Sound stopped.":"Could not stop alarm sound.");});
+  $("refresh-voices").addEventListener("click",refreshVoices);
+  $("test-voice").addEventListener("click",async()=>{try{await call("set_voice_enabled",true);await call("set_voice_preferences",$("voice-select").value,Number($("voice-rate").value));await call("send_message","Please say: Voice Studio test. J.A.R.V.I.S. is ready.");setStatus("voice-status","Voice test sent to the local assistant.");}catch(e){setStatus("voice-status",e.message);}});
+  $("create-profile").addEventListener("click",createProfile);
+  $("add-reminder").addEventListener("click",async()=>{const value=$("reminder-input").value.trim();if(!value)return;const r=await call("create_reminder",value);setStatus("reminder-status",r.ok?"Reminder saved.":r.error);if(r.ok){$("reminder-input").value="";refreshTasks();}});
+  $("workspace-search").addEventListener("input",renderWorkspace);$("workspace-category").addEventListener("change",renderWorkspace);
+  $("copy-diagnostics").addEventListener("click",copyDiagnostics);$("open-log").addEventListener("click",()=>openLog("diagnostics-status"));$("admin-open-log").addEventListener("click",()=>openLog("admin-status"));
+  $("save-window-size").addEventListener("click",async()=>{const r=await call("set_window_geometry",$("window-size").value);setStatus("display-status",r.ok?"Window size saved.":r.error);});
+  $("save-scale").addEventListener("click",async()=>{const r=await call("set_ui_scale",Number($("scale-select").value));setStatus("display-status",r.ok?"Scale applied.":r.error);});
+  $("complete-setup").addEventListener("click",openSetupWizard);
+
+    $("clock").textContent="--:--:--";
   function tick(){const now=new Date();$("clock").textContent=now.toLocaleTimeString([], {hour12:false});}
   tick();setInterval(tick,1000);
   window.addEventListener("pywebviewready",async()=>{
@@ -642,6 +1088,13 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     await refreshModelManager();
     await refreshConversations();
     await refreshStopwatch();
+    await refreshVoices();
+    await refreshNotes();
+    await refreshWorkspace();
+    await refreshTools();
+    await refreshDiagnostics();
+    const draft=await call("get_composer_draft");if(draft&&!$("command-input").value)$("command-input").value=draft;
+    if(!(state.data||{}).setup_completed)openSetupWizard();
     setInterval(refreshTelemetry,6000);
     setInterval(refreshTasks,30000);
     setInterval(()=>{if(state.stopwatchRunning)refreshStopwatch();},500);
