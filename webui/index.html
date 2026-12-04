@@ -395,6 +395,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     document.querySelectorAll(".view").forEach(view=>view.classList.toggle("active",view.id==="view-"+name));
     $("header-title").textContent=titles[name][0];$("header-subtitle").textContent=titles[name][1];
     if(name==="tasks"){refreshTasks();refreshStopwatch();}
+    if(name==="voice")refreshVoices();
     if(name==="knowledge"){refreshMemories();refreshNotes();refreshConversations();refreshWorkspace();}
     if(name==="tools")refreshTools();
     if(name==="diagnostics"){refreshModelManager();refreshDiagnostics();}
@@ -1103,7 +1104,6 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     await refreshModelManager();
     await refreshConversations();
     await refreshStopwatch();
-    await refreshVoices();
     await refreshNotes();
     await refreshWorkspace();
     await refreshTools();
