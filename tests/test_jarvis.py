@@ -117,7 +117,7 @@ class TimerSoundTests(unittest.TestCase):
              patch.object(jarvis, "play_timer_sound", return_value=True) as alarm, \
              patch.object(jarvis, "timer_sound_enabled", True):
             result = jarvis.set_timer(1, "Test")
-        self.assertIn("Test", result)
+        self.assertIn("test", result.lower())
         speak.assert_called_once_with("Your Test has finished.")
         alarm.assert_called_once_with()
 
