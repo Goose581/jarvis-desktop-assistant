@@ -1135,7 +1135,16 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   $("test-alarm").addEventListener("click",async()=>{const r=await call("test_timer_alarm");setStatus("alarm-status",r.ok?"Ten-second alarm test started.":r.error);});
   $("stop-alarm").addEventListener("click",async()=>{const r=await call("stop_timer_alarm");setStatus("alarm-status",r.ok?"Sound stopped.":"Could not stop alarm sound.");});
   $("refresh-voices").addEventListener("click",refreshVoices);
-  $("test-voice").addEventListener("click",async()=>{try{await call("set_voice_enabled",true);await call("set_voice_preferences",$("voice-select").value,Number($("voice-rate").value));const r=await call("test_voice");setStatus("voice-status",r.ok?"Voice Studio test started.":r.error);}catch(e){setStatus("voice-status",e.message);}});
+  $("test-voice").addEventListener("click",async()=>{try{
+    const enabled=await call("set_voice_enabled",true);
+    if(!enabled.ok)throw new Error(enabled.error||"Could not enable spoken responses.");
+    $("voice-toggle").classList.add("on");$("voice-toggle").setAttribute("aria-checked","true");
+    $("toggle-voice-top").setAttribute("aria-pressed","true");$("toggle-voice-top").textContent="Voice ON";$("toggle-voice-top").style.color="var(--cyan)";
+    $("voice-state").textContent="ENABLED";
+    const saved=await call("set_voice_preferences",$("voice-select").value,Number($("voice-rate").value));
+    if(!saved.ok)throw new Error(saved.error||"Could not save the selected voice.");
+    const result=await call("test_voice");setStatus("voice-status",result.ok?"Voice Studio test started.":result.error);
+  }catch(e){setStatus("voice-status",e.message);}});
   $("create-profile").addEventListener("click",createProfile);
   $("save-voice").addEventListener("click",async()=>{try{const r=await call("set_voice_preferences",$("voice-select").value,Number($("voice-rate").value));setStatus("voice-status",r.ok?"Voice preferences saved.":r.error);}catch(e){setStatus("voice-status",e.message);}});
   $("add-reminder").addEventListener("click",async()=>{const value=$("reminder-input").value.trim();if(!value)return;const r=await call("create_reminder",value);setStatus("reminder-status",r.ok?"Reminder saved.":r.error);if(r.ok){$("reminder-input").value="";refreshTasks();}});
