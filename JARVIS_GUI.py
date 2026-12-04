@@ -517,6 +517,7 @@ class JarvisApp:
         except tk.TclError:
             pass
         self._refresh_rounded_surfaces()
+        self._paint_ambient_background()
         self._paint_gradient_strips()
 
     # ----------------------------- UI construction -----------------------------
@@ -575,6 +576,12 @@ class JarvisApp:
 
         shell = tk.Frame(self.root, bg="#030812")
         shell.grid(row=0, column=0, sticky="nsew", padx=12, pady=12)
+        self.ambient_canvas = tk.Canvas(
+            shell, bg="#030812", highlightthickness=0, bd=0, takefocus=0,
+        )
+        self.ambient_canvas.place(relx=0, rely=0, relwidth=1, relheight=1)
+        self.ambient_canvas.lower()
+        self.ambient_canvas.bind("<Configure>", self._paint_ambient_background, add="+")
         shell.grid_rowconfigure(0, weight=1)
         shell.grid_columnconfigure(0, minsize=224, weight=0)
         shell.grid_columnconfigure(1, weight=1)
@@ -866,6 +873,11 @@ class JarvisApp:
             font=("Segoe UI", 9, "bold"), padx=15, pady=9, cursor="hand2",
         )
         self.send_button.grid(row=0, column=3, padx=(3, 7), pady=5)
+        self.composer_gradient = tk.Canvas(
+            composer, height=3, bg="#0B1933", highlightthickness=0, bd=0, takefocus=0,
+        )
+        self.composer_gradient.grid(row=1, column=0, columnspan=4, sticky="ew")
+        self.composer_gradient.bind("<Configure>", self._paint_gradient_strips, add="+")
         self.status_label = tk.Label(
             composer_shell, text="ENTER TO SEND   ·   SHIFT + ENTER FOR A NEW LINE",
             bg="#030812", fg="#849FB5", font=("Segoe UI", 7, "bold"),
@@ -969,13 +981,23 @@ class JarvisApp:
         self.root.bind("<Control-Shift-space>", lambda _event: self.toggle_cursor_companion())
         self.root.bind("<Escape>", lambda _event: self.toggle_focus_mode() if self.focus_mode else None)
 
-        # Round the main surfaces without introducing a new GUI dependency.
+        # Round main containers and visible controls to match the supplied HTML.
         for surface, radius in (
-            (self.left_sidebar, 14), (self.header_panel, 12), (self.hero_panel, 14),
-            (self.chat_card, 14), (self.composer, 12), (self.telemetry_panel, 14),
-            (self.profile_panel, 10), (self.model_block, 10),
+            (self.left_sidebar, 16), (self.header_panel, 14), (self.hero_panel, 16),
+            (self.chat_card, 16), (self.composer, 14), (self.telemetry_panel, 16),
+            (self.profile_panel, 12), (self.model_block, 12),
         ):
             self._add_rounded_surface(surface, radius)
+        rounded_controls = [
+            *self.nav_buttons.values(), *self.compact_chat_buttons,
+            self.chat_tools_more_button, self.focus_button, self.telemetry_toggle_button,
+            self.telemetry_refresh_button, self.tools_button, self.voice_shortcut_button,
+            self.send_button, *self.quick_actions_panel.winfo_children(),
+        ]
+        for control in rounded_controls:
+            self._add_rounded_surface(control, 9)
+        self._paint_ambient_background()
+        self._paint_gradient_strips()
 
         def update_clock() -> None:
             try:
@@ -1061,6 +1083,7 @@ class JarvisApp:
             frame = tk.Frame(page, bg="#0B1933", highlightthickness=1,
                              highlightbackground="#1B405A", padx=16, pady=14)
             frame.pack(fill="x", pady=(0, 12))
+            self._add_rounded_surface(frame, 14)
             tk.Label(frame, text=title, bg="#0B1933", fg="#F1F8FC",
                      font=("Segoe UI", 10, "bold")).pack(anchor="w")
             tk.Label(frame, text=description, bg="#0B1933", fg="#A1B8C9",
@@ -1316,19 +1339,54 @@ class JarvisApp:
             except tk.TclError:
                 continue
 
+    def _paint_ambient_background(self, event=None) -> None:
+        """Draw the reference's restrained blue/cyan ambient glow and 36px grid."""
+        canvas = event.widget if event is not None else getattr(self, "ambient_canvas", None)
+        if canvas is None:
+            return
+        try:
+            width = max(1, canvas.winfo_width())
+            height = max(1, canvas.winfo_height())
+            base = THEMES.get(getattr(self, "theme_name", "midnight"), THEMES["midnight"])["BG"]
+            canvas.delete("jarvis-ambient")
+            # Layer very subtle opaque blends; Tk has no per-widget alpha/blur.
+            glows = (
+                (width * 0.08, height * 0.04, min(width, height) * 0.46, "#2563EB"),
+                (width * 0.52, height * 0.34, min(width, height) * 0.48, "#00D8FF"),
+                (width * 0.96, height * 0.98, min(width, height) * 0.44, "#4F46E5"),
+            )
+            for cx, cy, radius, tint in glows:
+                for step in range(11):
+                    blend = 0.012 + (step / 10) * 0.105
+                    r = radius * (1.0 - step * 0.075)
+                    colour = _mix_color(base, tint, blend)
+                    canvas.create_oval(
+                        cx - r, cy - r, cx + r, cy + r,
+                        fill=colour, outline="", tags=("jarvis-ambient",),
+                    )
+            grid_colour = _mix_color(base, "#38BDF8", 0.075)
+            grid_size = 36
+            for x in range(0, width + 1, grid_size):
+                canvas.create_line(x, 0, x, height, fill=grid_colour,
+                                   width=1, tags=("jarvis-ambient",))
+            for y in range(0, height + 1, grid_size):
+                canvas.create_line(0, y, width, y, fill=grid_colour,
+                                   width=1, tags=("jarvis-ambient",))
+            canvas.lower()
+        except tk.TclError:
+            return
+
     def _paint_gradient_strips(self, event=None) -> None:
-        """Paint a clean blue-to-cyan gradient accent used by the HTML-inspired palette."""
+        """Paint the exact electric-blue → cyan → sky-blue accents from the HTML reference."""
         if event is not None:
             canvases = [event.widget]
         else:
             canvases = [
                 getattr(self, "header_gradient", None),
                 getattr(self, "hero_gradient", None),
+                getattr(self, "composer_gradient", None),
             ]
-        palette = THEMES.get(getattr(self, "theme_name", "midnight"), THEMES["midnight"])
-        first = palette.get("BLUE", "#2563EB")
-        middle = palette.get("ACCENT", "#00BBDD")
-        last = palette.get("ACCENT_HOVER", "#2ED7E8")
+        first, middle, last = "#2563EB", "#00D8FF", "#38BDF8"
         for canvas in canvases:
             if canvas is None:
                 continue
@@ -1851,6 +1909,7 @@ class JarvisApp:
             font=("Segoe UI", 9), padx=13, pady=(0, 10))
         body.pack(anchor="w", fill="x")
         self.message_body_labels.append(body)
+        self._add_rounded_surface(content, 14)
         while len(self.message_body_labels) > MAX_DISPLAY_MESSAGES:
             oldest = self.message_body_labels.pop(0)
             try:
