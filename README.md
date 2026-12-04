@@ -1,3 +1,10 @@
+## v1.9.1 — Local timers and targeted Spotify controls
+
+- Route countdown requests through Python before any Ollama request; custom timer wording is handled deterministically.
+- Control Spotify through its own Windows media session for Play/Pause, Next and Previous, rather than global media keys.
+- Add regression coverage for timer independence and Spotify session selection.
+- When verified and ready to publish, set the GitHub tag and title to `v1.9.1` and include the verified update ZIP, SHA-256 checksum and setup installer.
+
 ## v1.9.0 — Companion, automation and owner admin expansion
 
 - **Cursor Companion:** a compact always-on-top prompt bar, toggleable with Ctrl+Shift+Space.
