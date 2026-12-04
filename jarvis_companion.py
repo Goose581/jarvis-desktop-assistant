@@ -372,13 +372,14 @@ class AdminAuth:
     """Password-gated local admin session using PBKDF2 and a temporary lockout."""
 
     def __init__(
-        self, path: str | Path, *, clock=time.monotonic,
+        self, path: str | Path, *, clock=time.monotonic, wall_clock=time.time,
         iterations: int = ADMIN_ITERATIONS, session_seconds: int = ADMIN_SESSION_SECONDS,
         max_attempts: int = ADMIN_MAX_ATTEMPTS, lock_seconds: int = ADMIN_LOCK_SECONDS,
     ) -> None:
         self.path = Path(path)
         self.clock = clock
-        self.iterations = max(10_000, int(iterations))
+        self.wall_clock = wall_clock
+        self.iterations = max(10_000, min(1_000_000, int(iterations)))
         self.session_seconds = int(session_seconds)
         self.max_attempts = int(max_attempts)
         self.lock_seconds = int(lock_seconds)
@@ -402,6 +403,8 @@ class AdminAuth:
             raise ValueError("The admin password is already configured.")
         if not isinstance(password, str) or len(password) < ADMIN_PASSWORD_MIN:
             raise ValueError(f"Use an admin password with at least {ADMIN_PASSWORD_MIN} characters.")
+        if len(password) > 256:
+            raise ValueError("Admin passwords must be 256 characters or fewer.")
         if not hmac.compare_digest(password, str(confirmation)):
             raise ValueError("The two admin passwords do not match.")
         salt = secrets.token_bytes(24)
@@ -417,16 +420,24 @@ class AdminAuth:
         payload = _read_json(self.path)
         if not self.is_configured():
             return False
-        now = self.clock()
+        now = self.wall_clock()
         try:
             locked_until = float(payload.get("locked_until", 0.0))
         except (TypeError, ValueError):
             locked_until = 0.0
         if now < locked_until:
             return False
-        salt, expected = bytes.fromhex(str(payload["salt"])), bytes.fromhex(str(payload["digest"]))
-        rounds = int(payload.get("iterations", self.iterations))
-        actual = hashlib.pbkdf2_hmac("sha256", str(password).encode("utf-8"), salt, rounds)
+        if not isinstance(password, str) or len(password) > 256:
+            return False
+        try:
+            salt = bytes.fromhex(str(payload["salt"]))
+            expected = bytes.fromhex(str(payload["digest"]))
+            rounds = int(payload.get("iterations", self.iterations))
+        except (TypeError, ValueError):
+            return False
+        if len(salt) != 24 or len(expected) != 32 or not 10_000 <= rounds <= 1_000_000:
+            return False
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, rounds)
         if hmac.compare_digest(actual, expected):
             payload["failed_attempts"] = 0
             payload["locked_until"] = 0.0
@@ -454,7 +465,7 @@ def _source_counts(project_root: Path) -> dict[str, int]:
     if not project_root.exists() or not project_root.is_dir():
         return {"source_files": 0, "source_lines": 0, "total_lines_of_code": 0}
     for folder, dirs, names in os.walk(project_root):
-        dirs[:] = [name for name in dirs if name not in _IGNORED_DIRS and not name.startswith(".")]
+        dirs[:] = [name for name in dirs if name not in _IGNORED_DIRS]
         for name in names:
             path = Path(folder) / name
             if path.suffix.casefold() not in _SOURCE_EXTENSIONS:
