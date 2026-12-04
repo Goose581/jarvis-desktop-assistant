@@ -51,4 +51,4 @@ The setting affects only that process. Removing it returns startup to the WebVie
 5. Confirm existing `%LOCALAPPDATA%\JARVIS` data remains readable.
 6. Test the update ZIP and installer on the target PC before publishing any release.
 
-This is a migration branch, not a published release. The visual shell and the most frequently used local services are wired, but packaged Windows testing is still required before the migration can replace the current installed interface.
+This is a migration branch, not a published release. The legacy GUI workflows have been brought into the WebView2 interface and are backed by the existing Python services and local data stores. Passing CI verifies Python compilation, automated tests, the frontend validator and Windows packaging; it does not replace a visual/functional run on the target Windows 11 PC. Confirm the WebView2 Runtime, file dialogs, screen-region capture, Spotify session controls, voice engine and preservation of existing `%LOCALAPPDATA%\\JARVIS` data on the actual device before merging or publishing.
