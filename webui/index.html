@@ -281,7 +281,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
         <div class="card"><h3>Countdown timer</h3><p>Set a timer with the current custom alarm sound.</p><div class="form-row"><input class="field" id="timer-minutes" type="number" min="0" max="10080" step="any" placeholder="Minutes"><input class="field" id="timer-label" maxlength="60" placeholder="Label"></div><button class="primary-btn" id="start-timer" style="margin-top:10px">Start timer</button><button class="action-btn" id="cancel-timers" style="margin-left:6px">Cancel all</button><div class="status-text" id="timer-status"></div></div>
         <div class="card"><h3>Natural-language reminder</h3><p>Examples: “Check the build in 30 minutes” or “Call the dentist tomorrow morning”. Both forms are accepted.</p><input class="field" id="reminder-input" maxlength="300" placeholder="Describe your reminder and when it is due"><button class="primary-btn" id="add-reminder" style="margin-top:10px">Save reminder</button><label class="field-label" for="manual-reminder-title">Or enter a precise reminder</label><input class="field" id="manual-reminder-title" maxlength="300" placeholder="Reminder title"><input class="field" id="manual-reminder-due" type="datetime-local" style="margin-top:8px"><button class="action-btn" id="add-manual-reminder" style="margin-top:8px">Add date/time reminder</button><div class="status-text" id="reminder-status"></div></div>
         <div class="card"><h3>Saved reminders</h3><div class="stack" id="reminder-list"><div class="subtle">Loading reminders…</div></div></div>
-        <div class="card"><h3>Agent Job Centre</h3><p>Tracks work and requires your approval. Jobs are not unattended background agents.</p><input class="field" id="job-title" maxlength="160" placeholder="Job title"><textarea class="field" id="job-description" maxlength="2000" placeholder="Description (optional)" style="margin-top:8px;min-height:66px"></textarea><button class="action-btn" id="add-job" style="margin-top:8px">Create job</button><div class="stack" id="job-list" style="margin-top:12px"></div></div>
+        <div class="card"><h3>Agent Job Centre</h3><p>Tracks work and requires your approval. Jobs are not unattended background agents.</p><input class="field" id="job-title" maxlength="160" placeholder="Job title"><textarea class="field" id="job-description" maxlength="2000" placeholder="Description (optional)" style="margin-top:8px;min-height:66px"></textarea><div class="form-row" style="margin-top:8px"><button class="action-btn" id="add-job">Create job</button><button class="action-btn" id="open-job-centre-tasks">Manage all jobs</button></div><div class="stack" id="job-list" style="margin-top:12px"></div></div>
         <div class="card"><h3>Stopwatch</h3><p>Local elapsed-time tracker with lap history.</p><div class="kpi" id="stopwatch-time">00:00.0</div><div class="form-row"><button class="action-btn" data-stopwatch="start">Start</button><button class="action-btn" data-stopwatch="stop">Stop</button><button class="action-btn" data-stopwatch="lap">Lap</button><button class="action-btn" data-stopwatch="reset">Reset</button></div><div class="stack" id="stopwatch-laps" style="margin-top:10px"></div></div>
         <div class="card"><h3>Mood-based Spotify</h3><p>Opens a mood-matched search in Spotify. You choose what to play.</p><div class="form-row"><button class="action-btn" data-mood="focus">Focus</button><button class="action-btn" data-mood="calm">Calm</button><button class="action-btn" data-mood="happy">Happy</button><button class="action-btn" data-mood="energised">Energised</button></div><button class="action-btn" id="open-spotify-remote" style="margin-top:10px">Open Spotify controls</button><div class="status-text" id="mood-status"></div></div>
       </div>
@@ -645,8 +645,13 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   };
   document.querySelectorAll(".nav-btn").forEach(button=>button.addEventListener("click",()=>showView(button.dataset.view)));
   $("command-form").addEventListener("submit",event=>{event.preventDefault();sendMessage($("command-input").value);});
+  function resizeComposer(){
+    const el=$("command-input");el.style.height="auto";
+    el.style.height=Math.min(124,Math.max(42,el.scrollHeight))+"px";
+  }
   let draftSaveTimer=null;
-  $("command-input").addEventListener("input",()=>{clearTimeout(draftSaveTimer);draftSaveTimer=setTimeout(()=>call("save_composer_draft",$("command-input").value).catch(()=>{}),500);});
+  $("command-input").addEventListener("input",()=>{resizeComposer();clearTimeout(draftSaveTimer);draftSaveTimer=setTimeout(()=>call("save_composer_draft",$("command-input").value).catch(()=>{}),500);});
+  $("command-input").addEventListener("change",resizeComposer);
   $("command-input").addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();$("command-form").requestSubmit();}});
   document.querySelectorAll("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{showView("command");sendMessage(button.dataset.prompt);}));
   $("reset-chat").addEventListener("click",async()=>{if(!confirm("Clear the current conversation? Your notes and saved memories will remain."))return;try{const r=await call("clear_conversation");if(!r.ok)toast(r.error);}catch(e){toast(e.message);}});
@@ -662,6 +667,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   $("cancel-timers").addEventListener("click",async()=>{try{const r=await call("cancel_timers");$("timer-status").textContent=r.message;refreshTelemetry();}catch(e){toast(e.message);}});
   $("add-reminder").addEventListener("click",async()=>{try{const r=await call("create_reminder",$("reminder-input").value);$("reminder-status").textContent=r.ok?"Reminder saved.":r.error;if(r.ok){$("reminder-input").value="";refreshTasks();}}catch(e){toast(e.message);}});
   $("add-job").addEventListener("click",async()=>{try{const r=await call("add_job",$("job-title").value,$("job-description").value);toast(r.ok?"Job added.":r.error);if(r.ok){$("job-title").value="";$("job-description").value="";refreshTasks();}}catch(e){toast(e.message);}});
+  $("open-job-centre-tasks").addEventListener("click",openJobCentre);
   $("save-note").addEventListener("click",saveManagedNote);
   $("new-note").addEventListener("click",()=>{$("note-title").value="";$("note-input").value="";state.selectedNoteName="";});
   $("delete-note").addEventListener("click",deleteManagedNote);
@@ -738,6 +744,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   }
   function closeModal(){
     $("app-modal").classList.add("hidden");$("modal-content").replaceChildren();
+    if(state.spotifyVolumeTimer){clearInterval(state.spotifyVolumeTimer);state.spotifyVolumeTimer=null;}
   }
   $("modal-close").addEventListener("click",closeModal);
   $("app-modal").addEventListener("click",e=>{if(e.target===$("app-modal"))closeModal();});
@@ -1029,6 +1036,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     async function refreshVolume(){const r=await call("get_spotify_volume_state");if(r.ok&&r.state){range.value=String(r.state.volume);readout.textContent="Spotify volume "+r.state.volume+"% · "+(r.state.muted?"Muted":"Unmuted");}else readout.textContent="Start playback in Spotify to read its app volume.";}
     range.addEventListener("change",async()=>{const r=await call("spotify_action","set_volume","",Number(range.value));status.textContent=r.result||r.error;refreshVolume();});
     await refreshVolume();
+    state.spotifyVolumeTimer=setInterval(()=>{if(!$("app-modal").classList.contains("hidden"))refreshVolume();},2500);
   }
   async function openJobCentre(){
     const content=modal("Agent Job Centre","Manage the local job queue. Jobs require your review and approval and do not execute unattended.");
@@ -1160,7 +1168,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     await refreshWorkspace();
     await refreshTools();
     await refreshDiagnostics();
-    const draft=await call("get_composer_draft");if(draft&&!$("command-input").value)$("command-input").value=draft;
+    const draft=await call("get_composer_draft");if(draft&&!$("command-input").value)$("command-input").value=draft;resizeComposer();
     if(!(state.data||{}).setup_completed)openSetupWizard();
     setInterval(refreshTelemetry,6000);
     setInterval(refreshTasks,30000);
