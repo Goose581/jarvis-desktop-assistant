@@ -339,7 +339,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
       <div class="page-head"><div class="page-title">Owner Admin Area</div><div class="page-sub">Local app-level security gate and diagnostics. This is not a Windows account identity check.</div></div>
       <div class="grid">
         <div class="card" id="admin-gate"><h3 id="admin-gate-title">Owner authentication</h3><p id="admin-gate-description">Unlock the local admin dashboard. Your password is stored as a salted hash, never as plain text.</p><label class="field-label" for="admin-password">Password</label><input class="field" type="password" id="admin-password" maxlength="256" autocomplete="current-password"><div id="admin-confirm-wrap" class="hidden"><label class="field-label" for="admin-confirm">Confirm password</label><input class="field" type="password" id="admin-confirm" maxlength="256" autocomplete="new-password"></div><button class="primary-btn" id="admin-submit" style="margin-top:12px">Unlock admin</button><div class="status-text" id="admin-status"></div></div>
-        <div class="card hidden" id="admin-dashboard"><div class="form-row" style="justify-content:space-between"><h3>Local application diagnostics</h3><button class="action-btn" id="admin-lock">Lock</button></div><div class="grid three" style="margin-top:14px"><div><div class="kpi" id="admin-files">—</div><div class="kpi-label">SOURCE FILES</div></div><div><div class="kpi" id="admin-loc">—</div><div class="kpi-label">LINES OF CODE</div></div><div><div class="kpi" id="admin-errors">—</div><div class="kpi-label">LOGGED ERRORS</div></div></div><div class="subtle" id="admin-more" style="margin-top:15px"></div><h4 style="margin:16px 0 8px">Recent error records</h4><div class="stack" id="admin-recent-errors"></div><button class="action-btn" id="admin-open-log" style="margin-top:12px">Open log file</button></div>
+        <div class="card hidden" id="admin-dashboard"><div class="form-row" style="justify-content:space-between"><h3>Local application diagnostics</h3><div class="form-row"><button class="action-btn" id="admin-refresh">Refresh now</button><button class="action-btn" id="admin-lock">Lock</button></div></div><div class="grid three" style="margin-top:14px"><div><div class="kpi" id="admin-files">—</div><div class="kpi-label">SOURCE FILES</div></div><div><div class="kpi" id="admin-loc">—</div><div class="kpi-label">LINES OF CODE</div></div><div><div class="kpi" id="admin-errors">—</div><div class="kpi-label">LOGGED ERRORS</div></div></div><div class="subtle" id="admin-more" style="margin-top:15px"></div><h4 style="margin:16px 0 8px">Recent error records</h4><div class="stack" id="admin-recent-errors"></div><button class="action-btn" id="admin-open-log" style="margin-top:12px">Open log file</button></div>
       </div>
     </section>
   </main>
@@ -614,7 +614,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
           $("admin-files").textContent=s.source_files;
           $("admin-loc").textContent=Number(s.total_lines_of_code||0).toLocaleString();
           $("admin-errors").textContent=s.errors_found;
-          $("admin-more").textContent="Version "+s.version+" · Model "+s.model+" · "+s.stats_source+" · Log "+s.log_size_bytes+" bytes";
+          $("admin-more").textContent="Version "+s.version+" · Model "+s.model+" · Source lines "+Number(s.source_lines||0).toLocaleString()+" · "+s.stats_source+" · Log "+s.log_size_bytes+" bytes";
           $("admin-recent-errors").replaceChildren();
           (s.recent_errors||[]).forEach(value=>{const item=document.createElement("div");item.className="admin-error";item.textContent=value;$("admin-recent-errors").append(item);});
           if(!(s.recent_errors||[]).length)$("admin-recent-errors").textContent="No matching recent error records.";
@@ -656,7 +656,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   document.querySelectorAll("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{showView("command");sendMessage(button.dataset.prompt);}));
   $("reset-chat").addEventListener("click",async()=>{if(!confirm("Clear the current conversation? Your notes and saved memories will remain."))return;try{const r=await call("clear_conversation");if(!r.ok)toast(r.error);}catch(e){toast(e.message);}});
   $("attach-note").addEventListener("click",()=>{showView("knowledge");$("note-input").focus();toast("Use Quick note to save text locally.");});
-  $("voice-toggle").addEventListener("click",async()=>{const enabled=!$("voice-toggle").classList.contains("on");try{const r=await call("set_voice_enabled",enabled);if(r.ok){$("voice-toggle").classList.toggle("on",enabled);$("voice-toggle").setAttribute("aria-checked",String(enabled));$("voice-state").textContent=enabled?"ENABLED":"DISABLED";toast("Voice setting saved.");}}catch(e){toast(e.message);}});
+  $("voice-toggle").addEventListener("click",async()=>{const enabled=!$("voice-toggle").classList.contains("on");try{const r=await call("set_voice_enabled",enabled);if(r.ok){$("voice-toggle").classList.toggle("on",enabled);$("voice-toggle").setAttribute("aria-checked",String(enabled));$("voice-state").textContent=enabled?"ENABLED":"DISABLED";$("toggle-voice-top").setAttribute("aria-pressed",String(enabled));$("toggle-voice-top").textContent=enabled?"Voice ON":"Voice OFF";$("toggle-voice-top").style.color=enabled?"var(--cyan)":"var(--muted)";toast("Voice setting saved.");}}catch(e){toast(e.message);}});
   $("voice-rate").addEventListener("input",()=>$("rate-label").textContent=$("voice-rate").value);
   $("save-voice").addEventListener("click",async()=>{try{const r=await call("set_voice_preferences",$("voice-select").value,Number($("voice-rate").value));toast(r.ok?"Voice preferences saved.":r.error);}catch(e){toast(e.message);}});
   $("save-profile").addEventListener("click",async()=>{try{const r=await call("set_profile",$("profile-select").value);$("profile-status").textContent=r.ok?"Active profile: "+r.profile:r.error;if(r.ok){$("profile-name").textContent=r.profile.toUpperCase();toast("Response profile applied.");}}catch(e){toast(e.message);}});
@@ -731,6 +731,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     try{const result=await call("delete_model",name);$("model-status").textContent=result.ok?"Deleted "+result.model:result.error;if(result.ok)refreshState();}
     catch(error){$("model-status").textContent=error.message;}
   });
+  $("admin-refresh").addEventListener("click",refreshAdmin);
   $("admin-lock").addEventListener("click",async()=>{try{await call("lock_admin");refreshAdmin();toast("Owner session locked.");}catch(e){toast(e.message);}});
   $("admin-open-log").addEventListener("click",()=>openLog("admin-status"));
 
