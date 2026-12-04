@@ -601,12 +601,14 @@ class JarvisWebViewBridge:
 
     def save_setup(self, model: str, context_size: int, theme: str, profile: str, voice_enabled: bool) -> dict[str, Any]:
         try:
-            for operation in (
-                self.set_model(model, int(context_size)),
-                self.set_theme(theme),
-                self.set_profile(profile),
-                self.set_voice_enabled(voice_enabled),
-            ):
+            operations = (
+                lambda: self.set_model(model, int(context_size)),
+                lambda: self.set_theme(theme),
+                lambda: self.set_profile(profile),
+                lambda: self.set_voice_enabled(voice_enabled),
+            )
+            for apply_preference in operations:
+                operation = apply_preference()
                 if not operation.get("ok"):
                     raise ValueError(str(operation.get("error") or "A setup preference could not be saved."))
             self.setup_store.mark_completed()
