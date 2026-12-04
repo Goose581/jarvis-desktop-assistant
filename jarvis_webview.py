@@ -127,6 +127,13 @@ class JarvisWebViewBridge:
 
     def on_closed(self) -> None:
         self._closed.set()
+        try:
+            if self.window is not None:
+                width, height = int(self.window.width), int(self.window.height)
+                if width >= 1024 and height >= 640:
+                    assistant.save_settings(window_geometry=f"{width}x{height}")
+        except Exception as error:
+            assistant.log_error("Could not save the WebView2 window size.", error)
         assistant.ui_message_callback = None
         try:
             assistant.save_settings(voice_enabled=bool(assistant.voice_enabled))
@@ -571,10 +578,14 @@ class JarvisWebViewBridge:
         rows = vault.search(_safe_text(query, 160, "Memory search")) if query else vault.list()
         return rows[:100]
 
-    def add_memory(self, content: str, category: str = "General") -> dict[str, Any]:
+    def add_memory(self, content: str, category: str = "General", pinned: bool = False) -> dict[str, Any]:
         try:
+            if not isinstance(pinned, bool):
+                raise ValueError("Pinned state must be true or false.")
             row = memory_store.MemoryVault(assistant.user_data_dir() / "memory_vault.json").add(
-                _safe_text(content, 1200, "Memory"), _safe_text(category, 40, "Category") or "General"
+                _safe_text(content, 1200, "Memory"),
+                _safe_text(category, 40, "Category") or "General",
+                pinned,
             )
             return {"ok": True, "memory": row}
         except (ValueError, OSError) as error:
@@ -676,6 +687,30 @@ class JarvisWebViewBridge:
                 return {"ok": False, "cancelled": True}
             imported = assistant.import_timer_alarm_sound(selected[0])
             return {"ok": True, "sound": imported, "sounds": self.get_alarm_sounds()}
+        except Exception as error:
+            return {"ok": False, "error": str(error)}
+
+    def open_job_folder(self, job_id: str) -> dict[str, Any]:
+        try:
+            key = _safe_text(job_id, 64, "Job ID")
+            rows = [row for row in self.job_manager.list() if str(row.get("id", "")).startswith(key)]
+            if len(rows) != 1:
+                raise ValueError("Job was not found.")
+            root = self.job_manager.workspace_root.resolve()
+            folder = Path(str(rows[0].get("workspace", ""))).resolve()
+            if folder.parent != root or not folder.is_dir():
+                raise ValueError("The job workspace folder is unavailable.")
+            if os.name == "nt" and hasattr(os, "startfile"):
+                os.startfile(str(folder))
+                return {"ok": True, "path": str(folder)}
+            return {"ok": False, "path": str(folder), "error": "Open the displayed job folder manually."}
+        except (ValueError, OSError) as error:
+            return {"ok": False, "error": str(error)}
+
+    def test_voice(self) -> dict[str, Any]:
+        try:
+            assistant.speak("Voice Studio test. J.A.R.V.I.S. is ready.")
+            return {"ok": True}
         except Exception as error:
             return {"ok": False, "error": str(error)}
 
