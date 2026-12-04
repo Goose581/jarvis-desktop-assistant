@@ -192,6 +192,7 @@ class TimerSoundTests(unittest.TestCase):
         )
         with patch.dict("sys.modules", {"winsound": fake}), \
              patch.object(jarvis, "timer_sound_enabled", True), \
+             patch.object(jarvis, "timer_sound_id", "classic"), \
              patch.object(jarvis, "log_error") as log_error:
             self.assertFalse(jarvis.play_timer_sound())
             log_error.assert_called_once()

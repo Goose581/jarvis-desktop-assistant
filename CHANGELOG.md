@@ -9,6 +9,8 @@
 - Isolate timer sound regression tests from the real user's selected alarm so a custom MP3 preference cannot make a bundled-WAV unit test fail.
 - Add regression coverage for Spotify session metadata selection, empty-session handling and the WebView bridge.
 - Align application, launcher, installer, build and Windows CI artifact versions at v2.0.0.
+- Make the Windows build bootstrap use the `py` launcher when the Microsoft Store `python.exe` alias is present but not a working interpreter on PATH.
+- Detect per-user Inno Setup installations as well as machine-wide installs, allowing the build to create the single-file setup installer without requiring an administrator install.
 
 ## v1.9.1 — Local timers and Spotify controls
 

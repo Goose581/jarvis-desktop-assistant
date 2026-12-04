@@ -77,6 +77,20 @@ class ReleaseMetadataTests(unittest.TestCase):
                 contents = (PROJECT_ROOT / filename).read_text(encoding="utf-8")
                 self.assertIsNotNone(re.search(pattern, contents, flags=re.MULTILINE), f"{filename} does not match the version {version}")
 
+    def test_build_script_uses_the_python_launcher_when_python_is_not_on_path(self):
+        build_script = (PROJECT_ROOT / "build_release.bat").read_text(encoding="utf-8")
+        self.assertIn("EnableDelayedExpansion", build_script)
+        self.assertIn('python -c "import sys"', build_script)
+        self.assertIn('py -3 -c "import sys; print(sys.executable)"', build_script)
+        self.assertIn('"!PYTHON_BOOTSTRAP!" -m venv .venv', build_script)
+        self.assertIn('"%LOCALAPPDATA%\\Programs\\Inno Setup 6\\ISCC.exe"', build_script)
+
+    def test_installer_uses_current_x64_compatible_architecture_identifiers(self):
+        installer = (PROJECT_ROOT / "installer.iss").read_text(encoding="utf-8")
+        self.assertIn("ArchitecturesAllowed=x64compatible", installer)
+        self.assertIn("ArchitecturesInstallIn64BitMode=x64compatible", installer)
+        self.assertNotIn("ArchitecturesInstallIn64BitMode=x64\n", installer)
+
     def test_windows_ci_workflow_runs_on_windows_and_executes_tests(self):
         workflow = (PROJECT_ROOT / ".github" / "workflows" / "windows-ci.yml").read_text(encoding="utf-8")
         self.assertIn("runs-on: windows-latest", workflow)
@@ -951,3 +965,5 @@ class ProductivityFeatureTests(unittest.TestCase):
         history = source[source.index("def open_conversation_history"):source.index("def clear_chat", source.index("def open_conversation_history"))]
         self.assertIn("records[:] = (", history)
         self.assertIn("if item.get(\"pinned\")", history)
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

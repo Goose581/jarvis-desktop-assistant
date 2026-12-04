@@ -1,5 +1,5 @@
 @echo off
-setlocal EnableExtensions
+setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
 
 REM Keep this version in sync with APP_VERSION in JARVIS.py.
@@ -31,7 +31,20 @@ if errorlevel 1 (
 if not exist "%PYTHON%" (
     echo Creating the project virtual environment...
     REM Use the Python selected on PATH (for example, setup-python's 3.13 in CI).
-    python -m venv .venv >>"%BUILD_LOG%" 2>&1
+    set "PYTHON_BOOTSTRAP="
+    python -c "import sys" >nul 2>nul
+    if not errorlevel 1 set "PYTHON_BOOTSTRAP=python"
+    REM Fall back to the Windows py launcher when python.exe is not on PATH.
+    if not defined PYTHON_BOOTSTRAP (
+        for /f "delims=" %%P in ('py -3 -c "import sys; print(sys.executable)" 2^>nul') do set "PYTHON_BOOTSTRAP=%%P"
+    )
+    if not defined PYTHON_BOOTSTRAP (
+        echo Could not locate a Python interpreter through PATH or the py launcher.
+        echo No usable Python bootstrap interpreter was found.>>"%BUILD_LOG%"
+        goto :failed
+    )
+    echo Using Python bootstrap: !PYTHON_BOOTSTRAP!
+    "!PYTHON_BOOTSTRAP!" -m venv .venv >>"%BUILD_LOG%" 2>&1
     if errorlevel 1 goto :failed
 )
 
@@ -130,6 +143,7 @@ set "ISCC_PATH="
 for /f "delims=" %%I in ('where ISCC.exe 2^>nul') do if not defined ISCC_PATH set "ISCC_PATH=%%I"
 if not defined ISCC_PATH if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" set "ISCC_PATH=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
 if not defined ISCC_PATH if exist "%ProgramFiles%\Inno Setup 6\ISCC.exe" set "ISCC_PATH=%ProgramFiles%\Inno Setup 6\ISCC.exe"
+if not defined ISCC_PATH if exist "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" set "ISCC_PATH=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
 
 if defined ISCC_PATH (
     set "BUILD_STAGE=Inno Setup installer compilation"
