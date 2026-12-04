@@ -878,8 +878,13 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
     catch(e){setStatus(id,e.message);}
   }
   async function refreshVoices(){
-    try{const d=await call("get_state");fillSelect("voice-select",d.voices||[],"id","name",d.voice_id);}
-    catch(e){setStatus("voice-status",e.message);}
+    try{
+      const result=await call("get_speech_voices");
+      if(!result.ok)throw new Error(result.error||"Installed Windows voices could not be listed.");
+      const selected=(state.data||{}).voice_id||"";
+      fillSelect("voice-select",result.voices||[],"id","name",selected);
+      setStatus("voice-status",(result.voices||[]).length+" installed Windows voice(s) found.");
+    }catch(e){setStatus("voice-status",e.message);}
   }
   async function createProfile(){
     try{
