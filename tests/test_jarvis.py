@@ -34,6 +34,66 @@ class TimerSoundTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             jarvis.set_timer_sound_enabled(1, persist=False)
 
+    def test_imported_alarm_ids_with_uppercase_letters_persist(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "settings.json"
+            with patch.object(jarvis, "settings_path", return_value=path):
+                jarvis.save_settings(timer_sound_id="custom_My_Alarm_01")
+                self.assertEqual(
+                    jarvis.load_settings()["timer_sound_id"],
+                    "custom_My_Alarm_01",
+                )
+
+    def test_pygame_mp3_fallback_does_not_call_unsupported_get_length(self):
+        from types import SimpleNamespace
+        music = SimpleNamespace(load=Mock(), play=Mock())
+        mixer = SimpleNamespace(get_init=lambda: True, music=music)
+        fake_pygame = SimpleNamespace(mixer=mixer)
+        with patch.dict("sys.modules", {"pygame": fake_pygame}):
+            jarvis._play_mp3_with_pygame(Path("alarm.mp3"))
+        music.load.assert_called_once_with("alarm.mp3")
+        music.play.assert_called_once_with(loops=-1)
+
+    def test_mp3_alarm_prefers_native_windows_player(self):
+        from unittest.mock import Mock
+        class RecordingTimer:
+            def __init__(self, _interval, _function):
+                self.daemon = False
+            def start(self):
+                pass
+            def cancel(self):
+                pass
+        with tempfile.NamedTemporaryFile(suffix=".mp3") as audio, \
+             patch.object(jarvis, "_play_mp3_with_mci") as mci_play, \
+             patch.object(jarvis, "_play_mp3_with_pygame") as pygame_play, \
+             patch.object(jarvis.threading, "Timer", RecordingTimer), \
+             patch.object(jarvis, "_sound_playback_backend", None), \
+             patch.object(jarvis, "_sound_playback_kind", None), \
+             patch.object(jarvis, "_sound_stop_timer", None):
+            self.assertTrue(jarvis._play_alarm_file(Path(audio.name), 3.0, "preview"))
+            mci_play.assert_called_once()
+            pygame_play.assert_not_called()
+            self.assertEqual(jarvis._sound_playback_backend, "mci")
+
+    def test_mp3_alarm_falls_back_to_pygame_if_native_player_fails(self):
+        class RecordingTimer:
+            def __init__(self, _interval, _function):
+                self.daemon = False
+            def start(self):
+                pass
+            def cancel(self):
+                pass
+        with tempfile.NamedTemporaryFile(suffix=".mp3") as audio, \
+             patch.object(jarvis, "_play_mp3_with_mci", side_effect=OSError("MCI unavailable")), \
+             patch.object(jarvis, "_play_mp3_with_pygame") as pygame_play, \
+             patch.object(jarvis.threading, "Timer", RecordingTimer), \
+             patch.object(jarvis, "_sound_playback_backend", None), \
+             patch.object(jarvis, "_sound_playback_kind", None), \
+             patch.object(jarvis, "_sound_stop_timer", None):
+            self.assertTrue(jarvis._play_alarm_file(Path(audio.name), 3.0, "preview"))
+            pygame_play.assert_called_once()
+            self.assertEqual(jarvis._sound_playback_backend, "pygame")
+
     def test_timer_sound_can_be_disabled_without_playing(self):
         original = jarvis.timer_sound_enabled
         try:
@@ -41,6 +101,25 @@ class TimerSoundTests(unittest.TestCase):
             self.assertFalse(jarvis.play_timer_sound())
         finally:
             jarvis.set_timer_sound_enabled(original, persist=False)
+
+    def test_timer_completion_uses_standard_message_and_alarm_paths(self):
+        class ImmediateTimer:
+            def __init__(self, _interval, function):
+                self.function = function
+                self.daemon = False
+            def start(self):
+                self.function()
+            def cancel(self):
+                pass
+
+        with patch.object(jarvis.threading, "Timer", ImmediateTimer), \
+             patch.object(jarvis, "speak") as speak, \
+             patch.object(jarvis, "play_timer_sound", return_value=True) as alarm, \
+             patch.object(jarvis, "timer_sound_enabled", True):
+            result = jarvis.set_timer(1, "Test")
+        self.assertIn("Test", result)
+        speak.assert_called_once_with("Your Test has finished.")
+        alarm.assert_called_once_with()
 
     def test_resource_path_uses_pyinstaller_bundle_root_when_frozen(self):
         with tempfile.TemporaryDirectory() as temporary:
