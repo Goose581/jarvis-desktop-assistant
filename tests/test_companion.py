@@ -7,7 +7,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import JARVIS as assistant
 import jarvis_companion as companion
@@ -159,7 +159,7 @@ class VisualExplainTests(unittest.TestCase):
             image_path = Path(folder) / "region.png"
             image_path.write_bytes(b"selected-image-bytes")
             response = SimpleNamespace(message=SimpleNamespace(content="The image shows a settings panel."))
-            client = SimpleNamespace(chat=unittest.mock.Mock(return_value=response))
+            client = SimpleNamespace(chat=Mock(return_value=response))
             with patch.object(assistant, "create_ollama_client", return_value=client), \
                  patch.object(assistant, "speak") as speak:
                 answer = assistant.process_image_request(image_path, "Explain this selected region.")
@@ -202,7 +202,7 @@ class VoiceStudioTests(unittest.TestCase):
 
     def test_local_text_generation_uses_configured_model(self):
         response = SimpleNamespace(message=SimpleNamespace(content="A concise local draft."))
-        client = SimpleNamespace(chat=unittest.mock.Mock(return_value=response))
+        client = SimpleNamespace(chat=Mock(return_value=response))
         with patch.object(assistant, "create_ollama_client", return_value=client):
             answer = assistant.generate_local_text("Draft a short reply.", "You are helpful.", 200)
         self.assertEqual(answer, "A concise local draft.")
@@ -304,6 +304,14 @@ class AdminAuthenticationTests(unittest.TestCase):
 
 
 class AdminStatisticsTests(unittest.TestCase):
+    def test_release_build_generates_and_bundles_statistics(self):
+        project_root = Path(__file__).resolve().parents[1]
+        build = (project_root / "build_release.bat").read_text(encoding="utf-8")
+        workflow = (project_root / ".github" / "workflows" / "windows-ci.yml").read_text(encoding="utf-8")
+        self.assertIn("jarvis_companion.write_build_stats()", build)
+        self.assertIn('--add-data "admin_stats.json;."', build)
+        self.assertIn("jarvis_companion.py", workflow)
+
     def test_code_lines_and_error_records_are_counted(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder) / "project"
