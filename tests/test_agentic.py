@@ -88,6 +88,14 @@ class AgenticFeatureTests(unittest.TestCase):
         self.assertIn("checksum", docs.read_file(str(note)))
         with self.assertRaises(ValueError):
             docs.read_file(str(binary))
+        link = self.library / "linked-notes.md"
+        try:
+            link.symlink_to(note)
+        except (OSError, NotImplementedError):
+            pass
+        else:
+            with self.assertRaises(ValueError):
+                docs.read_file(str(link))
         with self.assertRaises(ValueError):
             docs.add_folder(str(note))
 
