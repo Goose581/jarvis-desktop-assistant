@@ -3466,8 +3466,7 @@ class JarvisApp:
         window.attributes("-topmost", True)
         pointer_x, pointer_y = self.root.winfo_pointerxy()
         screen_w, screen_h = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
-        x = min(max(0, pointer_x - 190), max(0, screen_w - 430))
-        y = min(max(0, pointer_y + 18), max(0, screen_h - 150))
+        x, y = companion.cursor_companion_geometry(pointer_x, pointer_y, screen_w, screen_h)
         window.geometry(f"430x132+{x}+{y}")
         window.transient(self.root)
 
