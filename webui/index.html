@@ -677,7 +677,7 @@ textarea.field{resize:vertical;min-height:100px;line-height:1.5}
   $("delete-model").addEventListener("click",async()=>{
     const name=$("model-select").value;if(!name)return;
     if(!confirm("Delete the local Ollama model "+name+"? This removes its downloaded model files."))return;
-    try{const result=await call("delete_model",name);$("model-status").textContent=result.ok?"Deleted "+result.model:result.error;if(result.ok)refreshState();}
+    try{const result=await call("delete_model",name);$("model-status").textContent=result.ok?"Deleted "+result.model:result.error;if(result.ok){refreshState();refreshModelManager();}}
     catch(error){$("model-status").textContent=error.message;}
   });
   $("admin-refresh").addEventListener("click",refreshAdmin);
