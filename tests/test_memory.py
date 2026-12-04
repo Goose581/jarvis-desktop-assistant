@@ -16,7 +16,8 @@ class MemoryVaultTests(unittest.TestCase):
     def test_remember_command_requires_explicit_wording(self):
         from jarvis_memory import parse_remember_command
         self.assertEqual(parse_remember_command("Remember that I prefer concise replies"), "I prefer concise replies")
-        self.assertEqual(parse_remember_command("Please remember project JARVIS uses Ollama"), "project JARVIS uses Ollama")
+        self.assertEqual(parse_remember_command("Please remember that project JARVIS uses Ollama"), "project JARVIS uses Ollama")
+        self.assertIsNone(parse_remember_command("Remember to set a timer"))
         self.assertIsNone(parse_remember_command("I mentioned that I like concise replies"))
 
     def test_recall_request_recognises_saved_memory_questions(self):
