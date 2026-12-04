@@ -392,6 +392,14 @@ class JarvisWebViewBridge:
             "active_timers": assistant.get_active_timer_count(),
         }
 
+    def retry_last_message(self) -> dict[str, Any]:
+        if self._busy:
+            return {"ok": False, "error": "Wait for the current response before retrying."}
+        last = next((row[1] for row in reversed(self.transcript) if row[0] == "user"), "")
+        if not last:
+            return {"ok": False, "error": "There is no previous user message to retry."}
+        return self.send_message(last)
+
     def send_message(self, message: str) -> dict[str, Any]:
         user_text = _safe_text(message, assistant.MAX_INPUT_LENGTH, "Message")
         if not user_text:
