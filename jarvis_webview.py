@@ -338,6 +338,7 @@ class JarvisWebViewBridge:
             "active_timers": assistant.get_active_timer_count(),
             "reminders": reminders[:30],
             "alarms": alarms,
+            "timer_sound_id": str(settings.get("timer_sound_id", "classic")),
             "voices": voices,
             "transcript": self.transcript[-MAX_TRANSCRIPT_MESSAGES:],
             "admin_configured": self.admin_auth.is_configured(),
