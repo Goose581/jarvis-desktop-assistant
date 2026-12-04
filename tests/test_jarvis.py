@@ -102,6 +102,25 @@ class TimerSoundTests(unittest.TestCase):
         finally:
             jarvis.set_timer_sound_enabled(original, persist=False)
 
+    def test_timer_completion_uses_standard_message_and_alarm_paths(self):
+        class ImmediateTimer:
+            def __init__(self, _interval, function):
+                self.function = function
+                self.daemon = False
+            def start(self):
+                self.function()
+            def cancel(self):
+                pass
+
+        with patch.object(jarvis.threading, "Timer", ImmediateTimer), \
+             patch.object(jarvis, "speak") as speak, \
+             patch.object(jarvis, "play_timer_sound", return_value=True) as alarm, \
+             patch.object(jarvis, "timer_sound_enabled", True):
+            result = jarvis.set_timer(1, "Test")
+        self.assertIn("Test", result)
+        speak.assert_called_once_with("Your Test has finished.")
+        alarm.assert_called_once_with()
+
     def test_resource_path_uses_pyinstaller_bundle_root_when_frozen(self):
         with tempfile.TemporaryDirectory() as temporary:
             with patch.object(jarvis.sys, "_MEIPASS", temporary, create=True):
