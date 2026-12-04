@@ -556,8 +556,8 @@ class V170ValidationTests(unittest.TestCase):
         with self.assertRaises(ValueError): ws.convert_number_base("102", 2, 10)
     def test_feature_catalog_has_45_unique_entries(self):
         ids = [item["id"] for item in ws.FEATURE_CATALOG]
-        self.assertEqual(len(ids), 30)
-        self.assertEqual(len(set(ids)), 30)
+        self.assertEqual(len(ids), 45)
+        self.assertEqual(len(set(ids)), 45)
     def test_five_new_commands_route_deterministically(self):
         self.assertIn("2 data rows", ws.dispatch_command("Analyse CSV: name,value\nA,1\nB,2"))
         self.assertIn("| Name | Score |", ws.dispatch_command("Markdown table: Name,Score\nAlex,10"))
