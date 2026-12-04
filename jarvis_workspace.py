@@ -25,6 +25,7 @@ from typing import Any, Iterable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import jarvis_agentic as agentic
+import jarvis_companion as companion
 
 MAX_TEXT = 100_000
 MAX_RECORDS = 5_000
@@ -708,6 +709,16 @@ def dispatch_command(command: str) -> str | None:
     low = text.casefold().strip()
     if not low:
         return None
+
+    # Natural-language reminder phrases are converted to an explicit local
+    # due time before reaching the general Ollama conversation path.
+    parsed_reminder = companion.parse_natural_reminder(text)
+    if parsed_reminder is not None:
+        reminder_title, reminder_due = parsed_reminder
+        saved = ReminderManager().add(
+            reminder_title, reminder_due.isoformat(timespec="minutes"),
+        )
+        return f"Reminder saved: {saved['title']} at {saved['due']} (local time)."
 
     m = re.fullmatch(r"analyse csv\s*:\s*(.*)", text, re.I | re.S)
     if m:
