@@ -662,7 +662,7 @@ class ConversationHistoryTests(unittest.TestCase):
         self.assertIn('self._toolbar_button(toolbar, "Retry", self.retry_last_request)', source)
         self.assertIn('self.chat_tools_menu.add_command(label="Retry last request", command=self.retry_last_request)', source)
         self.assertIn("def retry_last_request", source)
-        self.assertIn("self.last_user_message = str(message)", source)
+        self.assertIn('if role == "user":\n            self.last_user_message = text', source)
         self.assertIn("self.send_message()", source)
 
     def test_saved_conversation_history_has_keyboard_shortcut(self):
