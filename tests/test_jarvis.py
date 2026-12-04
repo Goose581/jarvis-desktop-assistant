@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import JARVIS as jarvis
+import jarvis_spotify
 import launcher
 
 
@@ -151,7 +152,8 @@ class TimerSoundTests(unittest.TestCase):
             PlaySound=fake_play,
         )
         with patch.dict("sys.modules", {"winsound": fake}), \
-             patch.object(jarvis, "timer_sound_enabled", True):
+             patch.object(jarvis, "timer_sound_enabled", True), \
+             patch.object(jarvis, "timer_sound_id", "classic"):
             self.assertTrue(jarvis.play_timer_sound())
         path, flags = fake_play.call_args.args
         self.assertTrue(path.endswith("jarvis_timer_alarm.wav"))
@@ -165,7 +167,8 @@ class TimerSoundTests(unittest.TestCase):
         fake_play = Mock(return_value=None)
         fake = SimpleNamespace(SND_FILENAME=2, SND_ASYNC=1, SND_NODEFAULT=4, SND_LOOP=8, PlaySound=fake_play)
         with patch.dict("sys.modules", {"winsound": fake}), \
-             patch.object(jarvis, "timer_sound_enabled", False):
+             patch.object(jarvis, "timer_sound_enabled", False), \
+             patch.object(jarvis, "timer_sound_id", "classic"):
             self.assertTrue(jarvis.play_timer_sound(force=True))
             jarvis.stop_timer_sound()
         fake_play.assert_any_call(None, 0)
@@ -189,6 +192,7 @@ class TimerSoundTests(unittest.TestCase):
         )
         with patch.dict("sys.modules", {"winsound": fake}), \
              patch.object(jarvis, "timer_sound_enabled", True), \
+             patch.object(jarvis, "timer_sound_id", "classic"), \
              patch.object(jarvis, "log_error") as log_error:
             self.assertFalse(jarvis.play_timer_sound())
             log_error.assert_called_once()
@@ -311,6 +315,106 @@ class TimerSoundTests(unittest.TestCase):
             self.assertLessEqual(captured["interval"], 0.25)
         for timer in list(active):
             timer.cancel()
+
+
+class SpotifySessionControlTests(unittest.TestCase):
+    def test_spotify_controls_target_spotify_session_not_other_media_apps(self):
+        import asyncio
+        from types import SimpleNamespace
+
+        calls = []
+
+        class Session:
+            def __init__(self, app_id, status="PAUSED"):
+                self.source_app_user_model_id = app_id
+                self.status = status
+
+            def get_playback_info(self):
+                return SimpleNamespace(playback_status=self.status)
+
+            async def try_skip_next_async(self):
+                calls.append(self.source_app_user_model_id)
+                return True
+
+        spotify_session = Session("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "PLAYING")
+        edge_session = Session("Microsoft.MicrosoftEdge_8wekyb3d8bbwe!MSEdge", "PLAYING")
+
+        class Manager:
+            @staticmethod
+            async def request_async():
+                return SimpleNamespace(get_sessions=lambda: [edge_session, spotify_session])
+
+        with patch.object(jarvis_spotify, "_MediaSessionManager", Manager):
+            self.assertTrue(jarvis_spotify._control_spotify_media_session("next"))
+
+        self.assertEqual(calls, ["SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"])
+
+    def test_spotify_control_reports_missing_target_session_without_sending_global_key(self):
+        from types import SimpleNamespace
+
+        class Manager:
+            @staticmethod
+            async def request_async():
+                return SimpleNamespace(get_sessions=lambda: [])
+
+        with patch.object(jarvis_spotify, "_MediaSessionManager", Manager), \
+             patch.object(jarvis_spotify, "spotify_is_running", return_value=True), \
+             patch.object(jarvis_spotify, "_send_media_key") as media_key:
+            message = jarvis_spotify.spotify_control("next")
+
+        self.assertIn("media session", message.lower())
+        media_key.assert_not_called()
+
+    def test_now_playing_reads_metadata_from_spotify_session_only(self):
+        from types import SimpleNamespace
+
+        class Session:
+            def __init__(self, app_id, title, artist, status):
+                self.source_app_user_model_id = app_id
+                self._title = title
+                self._artist = artist
+                self._status = status
+
+            def get_playback_info(self):
+                return SimpleNamespace(playback_status=self._status)
+
+            async def try_get_media_properties_async(self):
+                return SimpleNamespace(title=self._title, artist=self._artist, album_title="Test album")
+
+        spotify_session = Session("SpotifyAB.SpotifyMusic!Spotify", "Test track", "Test artist", "PLAYING")
+        edge_session = Session("Microsoft.MicrosoftEdge!MSEdge", "Wrong track", "Wrong artist", "PLAYING")
+
+        class Manager:
+            @staticmethod
+            async def request_async():
+                return SimpleNamespace(get_sessions=lambda: [edge_session, spotify_session])
+
+        with patch.object(jarvis_spotify, "os") as fake_os, \
+             patch.object(jarvis_spotify, "_MediaSessionManager", Manager):
+            fake_os.name = "nt"
+            result = jarvis_spotify.get_spotify_now_playing()
+
+        self.assertTrue(result["available"])
+        self.assertEqual(result["title"], "Test track")
+        self.assertEqual(result["artist"], "Test artist")
+        self.assertEqual(result["album"], "Test album")
+        self.assertEqual(result["status"], "PLAYING")
+
+    def test_now_playing_reports_when_spotify_has_no_media_session(self):
+        from types import SimpleNamespace
+
+        class Manager:
+            @staticmethod
+            async def request_async():
+                return SimpleNamespace(get_sessions=lambda: [])
+
+        with patch.object(jarvis_spotify, "os") as fake_os, \
+             patch.object(jarvis_spotify, "_MediaSessionManager", Manager):
+            fake_os.name = "nt"
+            result = jarvis_spotify.get_spotify_now_playing()
+
+        self.assertFalse(result["available"])
+        self.assertIn("No Spotify", result["error"])
 
 
 class CalculatorTests(unittest.TestCase):
@@ -566,6 +670,19 @@ class RoutingTests(unittest.TestCase):
         self.assertIsNone(jarvis.extract_timer_seconds("I worked for 5 minutes"))
         self.assertIsNone(jarvis.extract_timer_seconds("remind me in 5 minutes"))
 
+    def test_custom_timer_phrases_are_parsed_locally(self):
+        cases = {
+            "set a custom timer for 45 seconds": 45,
+            "could you set me a timer for 1.5 minutes": 90,
+            "start a custom 2-minute timer": 120,
+            "timer: 30 sec": 30,
+            "countdown for 12 seconds": 12,
+            "create a custom timer in 1 hour": 3600,
+        }
+        for request, expected in cases.items():
+            with self.subTest(request=request):
+                self.assertEqual(jarvis.extract_timer_seconds(request), expected)
+
     def test_timer_parser_preserves_oversized_duration_for_clear_rejection(self):
         seconds = jarvis.extract_timer_seconds("set timer for 999999999999999999999999999999999999 days")
         self.assertIsNotNone(seconds)
@@ -583,6 +700,15 @@ class RoutingTests(unittest.TestCase):
             ),
             "actual phrase",
         )
+
+    @patch("JARVIS.speak")
+    def test_custom_timer_chat_command_never_calls_ollama(self, speak):
+        history = [{"role": "system", "content": "test"}]
+        with patch.object(jarvis, "set_timer", return_value="Python timer scheduled") as schedule, patch.object(jarvis, "create_ollama_client", side_effect=AssertionError("Ollama must not be called")):
+            jarvis.process_user_request("Please set a custom timer for 45 seconds", history)
+        schedule.assert_called_once_with(45)
+        speak.assert_called_once_with("Python timer scheduled")
+        self.assertEqual(history[-1]["content"], "Python timer scheduled")
 
     @patch("JARVIS.speak")
     def test_direct_math_routing_never_calls_ollama(self, speak):
@@ -746,6 +872,27 @@ class SettingsTests(unittest.TestCase):
                     jarvis.save_settings(num_ctx=32768)
                 with self.assertRaises(ValueError):
                     jarvis.save_settings(num_ctx=True)
+
+    def test_ui_scale_defaults_and_persists(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "settings.json"
+            with patch.object(jarvis, "settings_path", return_value=path):
+                self.assertEqual(jarvis.load_settings()["ui_scale_percent"], 100)
+                jarvis.save_settings(ui_scale_percent=125)
+                self.assertEqual(jarvis.load_settings()["ui_scale_percent"], 125)
+
+    def test_ui_scale_setting_rejects_out_of_range_and_non_integer_values(self):
+        for value in (74, 201, True, 100.5, "125"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    jarvis.save_settings(ui_scale_percent=value)
+
+    def test_invalid_ui_scale_in_settings_file_uses_default(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "settings.json"
+            path.write_text(json.dumps({"ui_scale_percent": 201}), encoding="utf-8")
+            with patch.object(jarvis, "settings_path", return_value=path):
+                self.assertEqual(jarvis.load_settings()["ui_scale_percent"], 100)
 
     def test_save_settings_rejects_unknown_or_invalid_preferences(self):
         with self.assertRaises(ValueError):
@@ -1357,3 +1504,5 @@ class UpdaterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

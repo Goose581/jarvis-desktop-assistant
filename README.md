@@ -1,3 +1,20 @@
+## v2.0.0 - WebView2 Command Centre and Spotify Now Playing
+
+- The modern WebView2 Command Centre is the default interface, with the established Tk interface retained as a recovery option.
+- The refreshed UI brings together chat, the 45-tool Workspace, Memory Vault, Quick Notes, conversation history, reminders, timer and alarm controls, Voice Studio, model management and Companion features.
+- Timer requests are parsed and scheduled in Python before Ollama is called.
+- Spotify playback controls target Spotify's own Windows media session, and the new Now Playing panel displays track, artist, album and playback status.
+- Spotify-only volume controls remain isolated from Windows master volume.
+- The frontend is bundled locally with no remote CDN dependencies. WebView2 security and performance guidance informed the local-only design and startup fallback.
+- This is a development build until Windows packaging and hands-on checks on the target PC pass. Do not publish the release until those checks are complete.
+
+## v1.9.1 — Local timers and targeted Spotify controls
+
+- Route countdown requests through Python before any Ollama request; custom timer wording is handled deterministically.
+- Control Spotify through its own Windows media session for Play/Pause, Next and Previous, rather than global media keys.
+- Add regression coverage for timer independence and Spotify session selection.
+- When verified and ready to publish, set the GitHub tag and title to `v1.9.1` and include the verified update ZIP, SHA-256 checksum and setup installer.
+
 ## v1.9.0 — Companion, automation and owner admin expansion
 
 - **Cursor Companion:** a compact always-on-top prompt bar, toggleable with Ctrl+Shift+Space.
@@ -147,7 +164,7 @@ The redesigned interface and Memory Vault are in an open draft pull request and 
 - `jarvis_workspace.py` — 45 offline-first Workspace utilities and bounded persistent stores.
 - `jarvis_memory.py` — bounded, user-controlled local Memory Vault with relevance-based context retrieval.
 - `jarvis_model_manager.py` — Ollama model listing, streamed downloads, activation and deletion.
-- `jarvis_spotify.py` — Spotify playback/search and Spotify-only Windows audio-session volume controls.
+- `jarvis_spotify.py` — Spotify playback/search, Spotify Now Playing metadata and Spotify-only Windows audio-session volume controls.
 - `launcher.py` — GitHub Releases updater and application launcher.
 - `update_config.json` — GitHub `owner/repository` setting.
 - `build_release.bat` — test, build, ZIP, checksum and installer script.
@@ -253,9 +270,13 @@ The tools are grouped into Time & dates, Calculators, Text & data, Developer too
 - Detailed app errors are stored at `%LOCALAPPDATA%\JARVIS\jarvis.log`.
 - Use `Diagnose_Ollama.bat` to generate `ollama-diagnostic.txt` when needed.
 
+## Modern WebView2 interface (v2.0.0 development)
+
+The v2.0.0 development branch uses a Chromium-based interface with a blue-to-cyan glass design while keeping the existing Python assistant backend and local data stores. The existing Tk interface remains available as a startup recovery path. See [WEBVIEW2_MIGRATION.md](WEBVIEW2_MIGRATION.md) for the architecture, Windows prerequisites and test checklist. This is not a released or installed update.
+
 ## GitHub Releases and updates
 
-For the current project, use tag and title `v1.8.0`. Build and test on Windows before publishing. Attach `dist\JARVIS-Windows.zip` and `dist\JARVIS-Windows.zip.sha256` for the prompted updater, plus `output\JARVIS-Setup.exe` for first-time installs. The repository must be public for the current unauthenticated updater design.
+For the v2.0.0 development release, set the GitHub tag and title to `v2.0.0` only after the Windows package, checksum, installer and target-PC verification all pass. Attach `dist\JARVIS-Windows.zip` and `dist\JARVIS-Windows.zip.sha256` for the prompted updater, plus `output\JARVIS-Setup.exe` for first-time installs. The repository must be public for the current unauthenticated updater design.
 
 ## Safety and notes
 
@@ -265,3 +286,5 @@ For the current project, use tag and title `v1.8.0`. Build and test on Windows b
 - Timers run only while J.A.R.V.I.S. remains open.
 - Ollama chooses CPU/GPU placement automatically; J.A.R.V.I.S. does not force GPU offload.
 - Settings/logs are stored under `%LOCALAPPDATA%\JARVIS`.
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

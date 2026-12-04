@@ -1,22 +1,32 @@
 """Local Spotify desktop controls for J.A.R.V.I.S. on Windows.
 
-Playback buttons use Windows multimedia keys, which Spotify's desktop client
-normally registers globally. Spotify-only volume uses Windows Core Audio's
-per-application audio session through Pycaw; it does not change system volume.
-This does not require Spotify API credentials. Windows may route playback keys
-to another active media session, but volume changes target Spotify.exe only.
+Playback commands target Spotify's own Windows Global System Media Transport
+Controls session. Spotify-only volume uses Windows Core Audio's per-application
+audio session through Pycaw; it does not change system volume or need API keys.
 """
 from __future__ import annotations
 
+import asyncio
 import ctypes
 import math
 import os
 import re
 import subprocess
+import threading
 import urllib.parse
 import webbrowser
 from pathlib import Path
 from typing import Any
+
+# Import at module scope so PyInstaller discovers and bundles the WinRT
+# projection. Keep the module usable in source/test environments where it is
+# not installed; the media-key fallback is retained for those environments.
+try:
+    from winrt.windows.media.control import (
+        GlobalSystemMediaTransportControlsSessionManager as _MediaSessionManager,
+    )
+except Exception:
+    _MediaSessionManager = None
 
 
 _MEDIA_KEYS = {
@@ -124,8 +134,151 @@ def search_spotify(query: str) -> str:
     return f"Opened Spotify search for '{phrase}'. Choose the track, artist or playlist you want to play."
 
 
+def _control_spotify_media_session(action: str) -> bool | None:
+    """Send a transport command to Spotify's own Windows media session.
+
+    Returns True when Windows accepts the command, False when Spotify exposes
+    a session but rejects it, and None when no Spotify session is available.
+    This avoids sending global media keys to whichever other app is active.
+    """
+    if action not in {"play_pause", "next", "previous"}:
+        raise ValueError("Unsupported Spotify playback action.")
+    if os.name != "nt":
+        raise OSError("Spotify media-session controls are supported on Windows.")
+    if _MediaSessionManager is None:
+        return None
+
+    method_names = {
+        "play_pause": "try_toggle_play_pause_async",
+        "next": "try_skip_next_async",
+        "previous": "try_skip_previous_async",
+    }
+
+    async def send() -> bool | None:
+        manager = await asyncio.wait_for(_MediaSessionManager.request_async(), timeout=5)
+        sessions = list(manager.get_sessions() or [])
+        spotify_sessions = [
+            session for session in sessions
+            if "spotify" in str(getattr(session, "source_app_user_model_id", "")).casefold()
+        ]
+        if not spotify_sessions:
+            return None
+        # If Spotify has more than one session, prefer the one currently
+        # playing so Next/Previous affects the active Spotify queue.
+        selected = spotify_sessions[0]
+        for session in spotify_sessions:
+            try:
+                info = session.get_playback_info()
+                if info is not None:
+                    status = getattr(info.playback_status, "name", str(info.playback_status))
+                    if str(status).casefold().endswith("playing"):
+                        selected = session
+                        break
+            except Exception:
+                continue
+        method = getattr(selected, method_names[action], None)
+        if not callable(method):
+            return False
+        return bool(await asyncio.wait_for(method(), timeout=5))
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(send())
+
+    # A running host loop already owns this thread. Execute the WinRT
+    # coroutine on an isolated worker loop instead of nesting asyncio.run().
+    outcome: dict[str, Any] = {}
+    failure: list[BaseException] = []
+
+    def worker() -> None:
+        try:
+            outcome["result"] = asyncio.run(send())
+        except BaseException as worker_error:
+            failure.append(worker_error)
+
+    thread = threading.Thread(target=worker, name="JARVIS-Spotify-SMTC", daemon=True)
+    thread.start()
+    thread.join(12)
+    if thread.is_alive():
+        raise TimeoutError("Spotify's Windows media session did not respond in time.")
+    if failure:
+        raise failure[0]
+    return outcome.get("result")
+
+
+def get_spotify_now_playing() -> dict[str, Any]:
+    """Return the current Spotify track and playback state from its own SMTC session."""
+    if os.name != "nt":
+        return {"available": False, "error": "Now Playing is available on Windows only."}
+    if _MediaSessionManager is None:
+        return {"available": False, "error": "Windows media-session support is not installed."}
+
+    async def read_session() -> dict[str, Any]:
+        manager = await asyncio.wait_for(_MediaSessionManager.request_async(), timeout=5)
+        sessions = list(manager.get_sessions() or [])
+        candidates = [
+            session for session in sessions
+            if "spotify" in str(getattr(session, "source_app_user_model_id", "")).casefold()
+        ]
+        if not candidates:
+            return {"available": False, "error": "No Spotify playback session is available yet."}
+
+        selected = candidates[0]
+        status = "Unknown"
+        for session in candidates:
+            try:
+                info = session.get_playback_info()
+                if info is not None:
+                    raw_status = getattr(info.playback_status, "name", info.playback_status)
+                    candidate_status = str(raw_status).rsplit(".", 1)[-1].replace("MediaPlaybackStatus", "")
+                    if candidate_status:
+                        status = candidate_status
+                    if candidate_status.casefold().endswith("playing"):
+                        selected = session
+                        break
+            except Exception:
+                continue
+
+        properties = await asyncio.wait_for(selected.try_get_media_properties_async(), timeout=5)
+        if properties is None:
+            return {"available": False, "error": "Spotify has not provided track details yet."}
+        return {
+            "available": True,
+            "title": str(getattr(properties, "title", "") or "Unknown track")[:300],
+            "artist": str(getattr(properties, "artist", "") or "Unknown artist")[:300],
+            "album": str(getattr(properties, "album_title", "") or "")[:300],
+            "status": status[:40],
+        }
+
+    try:
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return asyncio.run(read_session())
+        outcome: dict[str, Any] = {}
+        failure: list[BaseException] = []
+
+        def worker() -> None:
+            try:
+                outcome["result"] = asyncio.run(read_session())
+            except BaseException as error:
+                failure.append(error)
+
+        thread = threading.Thread(target=worker, name="JARVIS-Spotify-NowPlaying", daemon=True)
+        thread.start()
+        thread.join(12)
+        if thread.is_alive():
+            raise TimeoutError("Spotify track information did not respond in time.")
+        if failure:
+            raise failure[0]
+        return outcome.get("result", {"available": False, "error": "Spotify track information is unavailable."})
+    except Exception as error:
+        return {"available": False, "error": f"Could not read Spotify track information: {error}"}
+
+
 def _send_media_key(action: str) -> None:
-    """Send a Windows multimedia key without stealing keyboard focus."""
+    """Legacy global media-key fallback for source environments without WinRT."""
     if action not in _MEDIA_KEYS:
         raise ValueError("Unsupported Spotify playback action.")
     if os.name != "nt":
@@ -136,7 +289,6 @@ def _send_media_key(action: str) -> None:
     keyeventf_keyup = 0x0002
     user32.keybd_event(vk, 0, keyeventf_extendedkey, 0)
     user32.keybd_event(vk, 0, keyeventf_extendedkey | keyeventf_keyup, 0)
-
 
 
 def _run_on_spotify_audio_sessions(operation):
@@ -377,17 +529,27 @@ def spotify_control(action: str = "open", query: str = "", level: Any = None, **
 
     if not spotify_is_running():
         opened = open_spotify()
-        return f"{opened} Spotify wasn't running, so I haven't sent a playback key yet. Start Spotify playback, then ask me again."
+        return f"{opened} Spotify wasn't running, so playback wasn't changed. Start a track in Spotify, then try again."
     try:
-        _send_media_key(selected)
-    except (OSError, ValueError) as error:
-        return f"I couldn't control Spotify: {error}"
+        accepted = _control_spotify_media_session(selected)
+        if accepted is None:
+            if _MediaSessionManager is None:
+                # Compatibility fallback for developer/source runs without the
+                # optional WinRT projection. The release build includes it.
+                _send_media_key(selected)
+                accepted = True
+            else:
+                return "Spotify is running, but Windows hasn't exposed its media session yet. Start a track in Spotify and try again."
+        if not accepted:
+            return "Windows found Spotify, but Spotify did not accept that playback command. Check that a track is loaded and try again."
+    except Exception as error:
+        return f"I couldn't control Spotify directly: {error}"
     labels = {
-        "play_pause": "Sent the play/pause command to the active media session.",
-        "next": "Skipped to the next track in the active media session.",
-        "previous": "Skipped to the previous track in the active media session.",
+        "play_pause": "Toggled Spotify playback.",
+        "next": "Skipped to the next Spotify track.",
+        "previous": "Skipped to the previous Spotify track.",
     }
-    return labels[selected] + " If another media app is active, Windows may send the command to that app instead."
+    return labels[selected]
 
 
 def handle_spotify_command(user_input: str) -> str | None:
@@ -449,3 +611,5 @@ def handle_spotify_command(user_input: str) -> str | None:
     if re.fullmatch(r"(?:please\s+)?open\s+(?:the\s+)?spotify\s*[.!?]*", text, flags=re.IGNORECASE):
         return open_spotify()
     return None
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

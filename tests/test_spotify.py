@@ -145,26 +145,26 @@ class SpotifyMediaControlTests(unittest.TestCase):
         with patch.object(spotify.os, "name", "nt"), patch.object(spotify.subprocess, "run", side_effect=OSError("tasklist missing")):
             self.assertFalse(spotify.spotify_is_running())
 
-    def test_play_pause_sends_media_key_when_spotify_is_running(self):
+    def test_play_pause_targets_spotify_media_session_when_running(self):
         with patch.object(spotify, "spotify_is_running", return_value=True), \
-             patch.object(spotify, "_send_media_key") as key:
+             patch.object(spotify, "_control_spotify_media_session", return_value=True) as control:
             result = spotify.spotify_control("play_pause")
-        key.assert_called_once_with("play_pause")
-        self.assertIn("play/pause", result)
+        control.assert_called_once_with("play_pause")
+        self.assertIn("Spotify playback", result)
 
-    def test_next_sends_next_media_key_when_spotify_is_running(self):
+    def test_next_targets_spotify_media_session_when_running(self):
         with patch.object(spotify, "spotify_is_running", return_value=True), \
-             patch.object(spotify, "_send_media_key") as key:
+             patch.object(spotify, "_control_spotify_media_session", return_value=True) as control:
             result = spotify.spotify_control("next")
-        key.assert_called_once_with("next")
-        self.assertIn("next track", result)
+        control.assert_called_once_with("next")
+        self.assertIn("next Spotify track", result)
 
-    def test_previous_sends_previous_media_key_when_spotify_is_running(self):
+    def test_previous_targets_spotify_media_session_when_running(self):
         with patch.object(spotify, "spotify_is_running", return_value=True), \
-             patch.object(spotify, "_send_media_key") as key:
+             patch.object(spotify, "_control_spotify_media_session", return_value=True) as control:
             result = spotify.spotify_control("previous")
-        key.assert_called_once_with("previous")
-        self.assertIn("previous track", result)
+        control.assert_called_once_with("previous")
+        self.assertIn("previous Spotify track", result)
 
     def test_control_opens_spotify_if_not_running_without_sending_key(self):
         with patch.object(spotify, "spotify_is_running", return_value=False), \
@@ -173,12 +173,12 @@ class SpotifyMediaControlTests(unittest.TestCase):
             result = spotify.spotify_control("next")
         opener.assert_called_once()
         key.assert_not_called()
-        self.assertIn("haven't sent a playback key", result)
+        self.assertIn("playback wasn't changed", result)
 
-    def test_control_reports_media_key_failure(self):
+    def test_control_reports_spotify_session_failure(self):
         with patch.object(spotify, "spotify_is_running", return_value=True), \
-             patch.object(spotify, "_send_media_key", side_effect=OSError("not supported")):
-            self.assertIn("couldn't control Spotify", spotify.spotify_control("next"))
+             patch.object(spotify, "_control_spotify_media_session", side_effect=OSError("not supported")):
+            self.assertIn("couldn't control Spotify directly", spotify.spotify_control("next"))
 
     def test_unknown_action_is_rejected(self):
         self.assertIn("not recognised", spotify.spotify_control("delete"))
@@ -194,24 +194,24 @@ class SpotifyMediaControlTests(unittest.TestCase):
         search.assert_called_once_with("Daft Punk")
 
     def test_action_alias_pause_maps_to_toggle(self):
-        with patch.object(spotify, "spotify_is_running", return_value=True), patch.object(spotify, "_send_media_key") as key:
+        with patch.object(spotify, "spotify_is_running", return_value=True), patch.object(spotify, "_control_spotify_media_session", return_value=True) as control:
             spotify.spotify_control("pause")
-        key.assert_called_once_with("play_pause")
+        control.assert_called_once_with("play_pause")
 
     def test_action_alias_resume_maps_to_toggle(self):
-        with patch.object(spotify, "spotify_is_running", return_value=True), patch.object(spotify, "_send_media_key") as key:
+        with patch.object(spotify, "spotify_is_running", return_value=True), patch.object(spotify, "_control_spotify_media_session", return_value=True) as control:
             spotify.spotify_control("resume")
-        key.assert_called_once_with("play_pause")
+        control.assert_called_once_with("play_pause")
 
     def test_action_alias_skip_maps_to_next(self):
-        with patch.object(spotify, "spotify_is_running", return_value=True), patch.object(spotify, "_send_media_key") as key:
+        with patch.object(spotify, "spotify_is_running", return_value=True), patch.object(spotify, "_control_spotify_media_session", return_value=True) as control:
             spotify.spotify_control("skip")
-        key.assert_called_once_with("next")
+        control.assert_called_once_with("next")
 
     def test_action_alias_back_maps_to_previous(self):
-        with patch.object(spotify, "spotify_is_running", return_value=True), patch.object(spotify, "_send_media_key") as key:
+        with patch.object(spotify, "spotify_is_running", return_value=True), patch.object(spotify, "_control_spotify_media_session", return_value=True) as control:
             spotify.spotify_control("back")
-        key.assert_called_once_with("previous")
+        control.assert_called_once_with("previous")
 
     def test_search_command_is_recognised(self):
         with patch.object(spotify, "spotify_control", return_value="searched") as action:
@@ -307,25 +307,29 @@ class SpotifyMediaControlTests(unittest.TestCase):
         self.assertIn("query", item["function"]["parameters"]["properties"])
 
     def test_control_action_is_case_insensitive(self):
-        with patch.object(spotify, "spotify_is_running", return_value=True), patch.object(spotify, "_send_media_key") as key:
+        with patch.object(spotify, "spotify_is_running", return_value=True), patch.object(spotify, "_control_spotify_media_session", return_value=True) as control:
             spotify.spotify_control("NEXT")
-        key.assert_called_once_with("next")
+        control.assert_called_once_with("next")
 
     def test_control_action_accepts_spaces_and_hyphens(self):
         for action in ("play pause", "play-pause"):
-            with self.subTest(action=action), patch.object(spotify, "spotify_is_running", return_value=True), patch.object(spotify, "_send_media_key") as key:
+            with self.subTest(action=action), patch.object(spotify, "spotify_is_running", return_value=True), patch.object(spotify, "_control_spotify_media_session", return_value=True) as control:
                 spotify.spotify_control(action)
-                key.assert_called_once_with("play_pause")
+                control.assert_called_once_with("play_pause")
 
     def test_missing_query_argument_can_be_read_from_kwargs(self):
         with patch.object(spotify, "search_spotify", return_value="searched") as search:
             spotify.spotify_control(action="search", search="chill electronic")
         search.assert_called_once_with("chill electronic")
 
-    def test_return_message_warns_about_other_active_media_sessions(self):
-        with patch.object(spotify, "spotify_is_running", return_value=True), patch.object(spotify, "_send_media_key"):
+    def test_no_spotify_session_does_not_send_global_media_key(self):
+        with patch.object(spotify, "_MediaSessionManager", object()), \
+             patch.object(spotify, "spotify_is_running", return_value=True), \
+             patch.object(spotify, "_control_spotify_media_session", return_value=None), \
+             patch.object(spotify, "_send_media_key") as key:
             result = spotify.spotify_control("next")
-        self.assertIn("another media app", result)
+        self.assertIn("media session", result.lower())
+        key.assert_not_called()
 
 
 if __name__ == "__main__":

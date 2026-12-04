@@ -2236,11 +2236,11 @@ class JarvisApp:
             log_path = assistant.user_data_dir() / "jarvis.log"
             try:
                 if not log_path.exists():
-                    log_path.write_text("J.A.R.V.I.S. log created for diagnostics.\\n", encoding="utf-8")
+                    log_path.write_text("J.A.R.V.I.S. log created for diagnostics.\n", encoding="utf-8")
                 os.startfile(str(log_path))
             except (OSError, AttributeError) as error:
                 assistant.log_error("Could not open the J.A.R.V.I.S. log file.", error)
-                messagebox.showerror("Could not open log", f"Open this file manually:\\n{log_path}", parent=dialog)
+                messagebox.showerror("Could not open log", f"Open this file manually:\n{log_path}", parent=dialog)
 
         tk.Button(actions, text="Copy diagnostics", command=copy_summary, bg=ACCENT, fg="#07151B",
                   relief="flat", padx=12, pady=7).pack(side="left")
@@ -4504,7 +4504,34 @@ def _enable_windows_dpi_awareness() -> None:
 
 
 def main() -> None:
+    """Prefer the modern WebView2 shell and retain Tkinter as a recovery path."""
     _enable_windows_dpi_awareness()
+
+    # Set JARVIS_USE_CLASSIC_UI=1 to launch the legacy interface for diagnosis.
+    use_classic_ui = os.environ.get("JARVIS_USE_CLASSIC_UI", "").strip() == "1"
+    if not use_classic_ui:
+        try:
+            import jarvis_webview
+            jarvis_webview.main()
+            return
+        except Exception as error:
+            assistant.log_error(
+                "The WebView2 desktop interface could not start; falling back to the classic Tk interface.",
+                error,
+            )
+            try:
+                import ctypes
+                if os.name == "nt":
+                    ctypes.windll.user32.MessageBoxW(
+                        None,
+                        "The modern J.A.R.V.I.S. interface could not start, so the classic interface will open instead.\n\n"
+                        "Check that Microsoft Edge WebView2 Runtime is installed. Details are in jarvis.log.",
+                        "J.A.R.V.I.S. — Interface fallback",
+                        0x30,
+                    )
+            except Exception:
+                pass
+
     try:
         root = tk.Tk()
         JarvisApp(root)

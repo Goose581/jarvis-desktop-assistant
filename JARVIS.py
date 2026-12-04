@@ -39,7 +39,7 @@ import jarvis_spotify as spotify
 spotify_control = spotify.spotify_control
 
 APP_NAME = "J.A.R.V.I.S."
-APP_VERSION = "1.9.0"
+APP_VERSION = "2.0.0"
 # Recommended lightweight model for J.A.R.V.I.S. on the user's 16 GB DDR3 PC.
 DEFAULT_MODEL = "gemma4:e2b"
 LEGACY_DEFAULT_MODELS = {"llama3.2:1b"}
@@ -141,6 +141,7 @@ def load_settings() -> dict[str, Any]:
         "model": DEFAULT_MODEL,
         "num_ctx": DEFAULT_NUM_CTX,
         "window_geometry": "1360x860",
+        "ui_scale_percent": 100,
         "theme": "midnight",
         "timer_sound_enabled": True,
         "timer_sound_id": "classic",
@@ -181,6 +182,9 @@ def load_settings() -> dict[str, Any]:
             geometry = raw.get("window_geometry")
             if _valid_window_geometry(geometry):
                 defaults["window_geometry"] = geometry.strip()
+            ui_scale = raw.get("ui_scale_percent", 100)
+            if isinstance(ui_scale, int) and not isinstance(ui_scale, bool) and 75 <= ui_scale <= 200:
+                defaults["ui_scale_percent"] = ui_scale
             theme = raw.get("theme", "midnight")
             if isinstance(theme, str) and theme in SUPPORTED_THEMES:
                 defaults["theme"] = theme
@@ -199,7 +203,7 @@ def load_settings() -> dict[str, Any]:
 
 def save_settings(**changes: Any) -> None:
     """Validate and atomically save supported preferences, without write races."""
-    allowed = {"voice_enabled", "voice_id", "voice_rate", "model", "num_ctx", "window_geometry", "theme", "timer_sound_enabled", "timer_sound_id"}
+    allowed = {"voice_enabled", "voice_id", "voice_rate", "model", "num_ctx", "window_geometry", "ui_scale_percent", "theme", "timer_sound_enabled", "timer_sound_id"}
     unknown = set(changes) - allowed
     if unknown:
         raise ValueError(f"Unsupported settings: {', '.join(sorted(unknown))}")
@@ -225,6 +229,10 @@ def save_settings(**changes: Any) -> None:
             raise ValueError(f"Context length must be one of: {choices}.")
     if "window_geometry" in changes and not _valid_window_geometry(changes["window_geometry"]):
         raise ValueError("The saved window size is invalid.")
+    if "ui_scale_percent" in changes:
+        scale = changes["ui_scale_percent"]
+        if isinstance(scale, bool) or not isinstance(scale, int) or not 75 <= scale <= 200:
+            raise ValueError("Interface scaling must be a whole number from 75% to 200%.")
     if "theme" in changes and changes["theme"] not in SUPPORTED_THEMES:
         raise ValueError(f"Theme must be one of: {', '.join(SUPPORTED_THEMES)}.")
 
@@ -1496,13 +1504,18 @@ def format_duration(seconds: float) -> str:
 
 
 def extract_timer_seconds(user_input: str) -> float | None:
-    """Parse common timer phrasing without treating unrelated durations as timers."""
-    text = str(user_input).strip().lower()
-    duration = r"(\d+(?:\.\d+)?)\s*-?\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)"
+    """Parse timer commands locally, without needing an Ollama response."""
+    text = re.sub(r"\s+", " ", str(user_input).strip().casefold())
+    text = re.sub(r"[.!?]+$", "", text).strip()
+    text = re.sub(r"\s+please$", "", text).strip()
+    duration = r"(\d+(?:\.\d+)?)\s*-?\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d)"
+    polite = r"(?:(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?)?"
     patterns = (
-        rf"(?:please\s+)?(?:set|start|create)\s+(?:a\s+)?timer\s+(?:for|in)\s+{duration}\s*[.!]?",
-        rf"(?:please\s+)?(?:set|start|create)\s+(?:a\s+)?{duration}\s+timer\s*[.!]?",
-        rf"(?:please\s+)?timer\s+(?:for|in)\s+{duration}\s*[.!]?",
+        rf"{polite}(?:set|start|create|make)\s+(?:me\s+)?(?:a\s+)?(?:custom\s+)?timer\s+(?:for|in|of)\s+{duration}",
+        rf"{polite}(?:set|start|create|make)\s+(?:me\s+)?(?:a\s+)?(?:custom\s+)?{duration}\s+(?:custom\s+)?timer",
+        rf"{polite}(?:custom\s+)?timer\s*(?:for|in|:)?\s*{duration}",
+        rf"{polite}(?:start|begin|create)\s+(?:a\s+)?(?:custom\s+)?countdown\s+(?:for|in)\s+{duration}",
+        rf"{polite}countdown\s*(?:for|in|:)?\s*{duration}",
     )
     match = None
     for pattern in patterns:
@@ -1513,14 +1526,15 @@ def extract_timer_seconds(user_input: str) -> float | None:
         return None
     value = float(match.group(1))
     unit = match.group(2)
-    multiplier = (
-        1 if unit.startswith(("second", "sec"))
-        else 60 if unit.startswith(("minute", "min"))
-        else 3600 if unit.startswith(("hour", "hr"))
-        else 86400
-    )
-    # Preserve out-of-range/overflowing values so set_timer() can give a
-    # clear local rejection instead of letting the language model guess.
+    if unit in {"s", "sec", "secs"} or unit.startswith("second"):
+        multiplier = 1
+    elif unit in {"m", "min", "mins"} or unit.startswith("minute"):
+        multiplier = 60
+    elif unit in {"h", "hr", "hrs"} or unit.startswith("hour"):
+        multiplier = 3600
+    else:
+        multiplier = 86400
+    # Keep oversized values for set_timer() to reject with a clear local message.
     return value * multiplier
 
 
@@ -2198,6 +2212,14 @@ def _handle_direct_request(user_input: str) -> str | None:
     cleaned = user_input.strip()
     lowered = cleaned.lower()
 
+    # Timers are deterministic local actions: handle them before any other
+    # integrations, tool selection, conversation context or Ollama.
+    timer_seconds = extract_timer_seconds(cleaned)
+    if timer_seconds is not None:
+        return set_timer(timer_seconds)
+    if re.fullmatch(r"\s*(?:please\s+)?(?:cancel|stop)\s+(?:(?:all|my)\s+)?timers?\s*", lowered):
+        return cancel_timers()
+
     spotify_result = spotify.handle_spotify_command(cleaned)
     if spotify_result is not None:
         return spotify_result
@@ -2241,12 +2263,6 @@ def _handle_direct_request(user_input: str) -> str | None:
 
     if is_time_request(cleaned):
         return get_current_time()
-
-    timer_seconds = extract_timer_seconds(cleaned)
-    if timer_seconds is not None:
-        return set_timer(timer_seconds)
-    if re.fullmatch(r"\s*(?:please\s+)?cancel\s+(?:all\s+)?timers?\s*[.!]?\s*", lowered):
-        return cancel_timers()
 
     if re.fullmatch(r"\s*(?:please\s+)?open\s+(?:my\s+)?notes?\s*[.!]?\s*", lowered):
         return open_notes()
@@ -2423,3 +2439,5 @@ if __name__ == "__main__":
         if prompt.lower() in {"quit", "exit", "goodbye"}:
             break
         process_user_request(prompt, default_history)
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

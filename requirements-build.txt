@@ -9,3 +9,6 @@ tzdata>=2024.1
 pycaw>=20260921
 Pillow>=10.0
 pygame-ce>=2.5.8,<3
+# Target Spotify's own Windows media session instead of broadcasting global media keys.
+winrt-Windows.Media.Control>=4!10.0.28000.2705
+pywebview>=5.4,<7
