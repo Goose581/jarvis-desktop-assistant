@@ -59,7 +59,7 @@ if errorlevel 1 goto :failed
 echo.
 echo [2/6] Checking Python syntax...
 set "BUILD_STAGE=Python syntax check"
-call "%PYTHON%" -m compileall -q JARVIS.py JARVIS_GUI.py jarvis_workspace.py jarvis_model_manager.py jarvis_memory.py jarvis_spotify.py launcher.py pyi_rth_stdio.py tests >>"%BUILD_LOG%" 2>&1
+call "%PYTHON%" -m compileall -q JARVIS.py JARVIS_GUI.py jarvis_workspace.py jarvis_agentic.py jarvis_model_manager.py jarvis_memory.py jarvis_spotify.py launcher.py pyi_rth_stdio.py tests >>"%BUILD_LOG%" 2>&1
 if errorlevel 1 goto :failed
 
 echo.
