@@ -332,11 +332,6 @@ class JarvisWebViewBridge:
         except Exception:
             alarms = []
         try:
-            voices = assistant.list_speech_voices()
-        except Exception as error:
-            assistant.log_error("Could not list Windows speech voices for WebView2.", error)
-            voices = []
-        try:
             installed_models = assistant.get_installed_ollama_models()
         except Exception as error:
             assistant.log_error("Could not list installed Ollama models while loading WebView2 state.", error)
@@ -373,7 +368,6 @@ class JarvisWebViewBridge:
             "reminders": reminders[:30],
             "alarms": alarms,
             "timer_sound_id": str(settings.get("timer_sound_id", "classic")),
-            "voices": voices,
             "transcript": self.transcript[-MAX_TRANSCRIPT_MESSAGES:],
             "admin_configured": self.admin_auth.is_configured(),
             "admin_unlocked": self.admin_auth.is_unlocked(),
@@ -456,6 +450,13 @@ class JarvisWebViewBridge:
             return {"ok": False, "error": "Voice setting must be true or false."}
         assistant.set_voice_enabled(enabled)
         return {"ok": True, "enabled": enabled}
+
+    def get_speech_voices(self) -> dict[str, Any]:
+        try:
+            return {"ok": True, "voices": assistant.list_speech_voices()}
+        except Exception as error:
+            assistant.log_error("Could not refresh Windows speech voices from WebView2.", error)
+            return {"ok": False, "voices": [], "error": str(error)[:300]}
 
     def set_voice_preferences(self, voice_id: str, rate: int) -> dict[str, Any]:
         try:
