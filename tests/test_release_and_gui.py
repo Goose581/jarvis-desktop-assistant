@@ -373,7 +373,13 @@ class GuiVisualDesignTests(unittest.TestCase):
         self.assertIn("(self.chat_card, 14)", source)
         self.assertIn("self.header_gradient = tk.Canvas(", source)
         self.assertIn("self.hero_gradient = tk.Canvas(", source)
+        self.assertIn("self.ambient_canvas = tk.Canvas(", source)
+        self.assertIn("def _paint_ambient_background(", source)
+        self.assertIn("0.08, height * 0.04", source)
+        self.assertIn('first, middle, last = "#2563EB", "#00D8FF", "#38BDF8"', source)
+        self.assertIn("self.composer_gradient = tk.Canvas(", source)
         self.assertIn('tags=("jarvis-gradient",)', source)
+        self.assertIn("self._add_rounded_surface(content, 14)", source)
 
     def test_workspace_cards_reflow_for_narrow_windows(self):
         source = (PROJECT_ROOT / "JARVIS_GUI.py").read_text(encoding="utf-8")
