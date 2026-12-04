@@ -33,7 +33,7 @@ Source: "dist\JARVIS-Launcher.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\update_config.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\JARVIS\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; The official, Authenticode-verified Ollama setup is embedded in the single JARVIS-Setup.exe.
-Source: "vendor\OllamaSetup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
+Source: "vendor\OllamaSetup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: not IsOllamaInstalled
 
 [Icons]
 Name: "{autoprograms}\JARVIS\J.A.R.V.I.S."; Filename: "{app}\JARVIS-Launcher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\app\JARVIS.exe"
