@@ -68,6 +68,11 @@ set "BUILD_STAGE=automated tests"
 call "%PYTHON%" -m unittest discover -s tests -v >>"%BUILD_LOG%" 2>&1
 if errorlevel 1 goto :failed
 
+echo Generating build-time source statistics for the owner Admin dashboard...
+set "BUILD_STAGE=admin source statistics"
+call "%PYTHON%" -c "import jarvis_companion; jarvis_companion.write_build_stats()" >>"%BUILD_LOG%" 2>&1
+if errorlevel 1 goto :failed
+
 echo.
 echo [4/6] Preparing the signed Ollama runtime for the one-file installer...
 set "BUILD_STAGE=Ollama runtime download and signature verification"
@@ -84,7 +89,7 @@ if exist JARVIS-Launcher.spec del /q JARVIS-Launcher.spec
 echo.
 echo [5/6] Building the J.A.R.V.I.S. desktop application...
 set "BUILD_STAGE=desktop application packaging"
-call "%PYTHON%" -m PyInstaller --noconfirm --clean --onedir --windowed --name JARVIS --icon assets\jarvis.ico --runtime-hook pyi_rth_stdio.py --collect-all pyttsx3 --collect-all comtypes --collect-all pycaw --collect-all ollama --collect-all pyautogui --collect-all pyperclip --collect-all tzdata --collect-all pygame --hidden-import winsound --hidden-import pyttsx3.drivers.sapi5 --add-data "assets\jarvis_timer_alarm.wav;assets" --add-data "assets\jarvis.png;assets" --add-data "assets\jarvis.ico;assets" JARVIS_GUI.py >>"%BUILD_LOG%" 2>&1
+call "%PYTHON%" -m PyInstaller --noconfirm --clean --onedir --windowed --name JARVIS --icon assets\jarvis.ico --runtime-hook pyi_rth_stdio.py --collect-all pyttsx3 --collect-all comtypes --collect-all pycaw --collect-all ollama --collect-all pyautogui --collect-all pyperclip --collect-all tzdata --collect-all pygame --hidden-import winsound --hidden-import jarvis_companion --hidden-import pyttsx3.drivers.sapi5 --add-data "admin_stats.json;." --add-data "assets\jarvis_timer_alarm.wav;assets" --add-data "assets\jarvis.png;assets" --add-data "assets\jarvis.ico;assets" JARVIS_GUI.py >>"%BUILD_LOG%" 2>&1
 if errorlevel 1 goto :failed
 
 if not exist "dist\JARVIS\JARVIS.exe" (
