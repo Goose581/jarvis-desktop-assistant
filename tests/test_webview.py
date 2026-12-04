@@ -71,6 +71,38 @@ class WebViewValidationTests(unittest.TestCase):
         self.assertNotIn("unpkg.com", html)
 
 
+    def test_initial_state_loads_when_ollama_is_offline(self):
+        bridge = self._bridge_stub()
+        bridge.character_store = Mock()
+        bridge.character_store.active_name.return_value = "J.A.R.V.I.S."
+        bridge.character_store.list_profiles.return_value = []
+        bridge.setup_store = Mock()
+        bridge.setup_store.completed.return_value = True
+        bridge.transcript = []
+        bridge.admin_auth = Mock()
+        bridge.admin_auth.is_configured.return_value = False
+        bridge.admin_auth.is_unlocked.return_value = False
+        reminders = Mock()
+        reminders.list.return_value = []
+        with (
+            patch.object(jarvis_webview.assistant, "load_settings", return_value={}),
+            patch.object(jarvis_webview.assistant, "check_ollama_status", return_value=(False, "Ollama is offline")),
+            patch.object(jarvis_webview.workspace, "system_health", return_value={}),
+            patch.object(jarvis_webview.workspace, "ReminderManager", return_value=reminders),
+            patch.object(jarvis_webview.assistant, "list_timer_alarm_sounds", return_value=[]),
+            patch.object(jarvis_webview.assistant, "list_speech_voices", return_value=[]),
+            patch.object(jarvis_webview.assistant, "get_installed_ollama_models", side_effect=RuntimeError("Ollama offline")),
+            patch.object(jarvis_webview.assistant, "get_app_version", return_value="1.9.0"),
+            patch.object(jarvis_webview.assistant, "get_model_name", return_value="gemma4:e2b"),
+            patch.object(jarvis_webview.assistant, "get_num_ctx", return_value=8192),
+            patch.object(jarvis_webview.assistant, "get_active_timer_count", return_value=0),
+            patch.object(jarvis_webview, "read_cpu_percent", return_value="Unavailable"),
+        ):
+            result = jarvis_webview.JarvisWebViewBridge.get_state(bridge)
+        self.assertFalse(result["online"])
+        self.assertEqual(result["models"], [])
+        self.assertEqual(result["connection"], "Ollama is offline")
+
     def test_workspace_catalogue_exposes_all_legacy_tools(self):
         bridge = self._bridge_stub()
         rows = jarvis_webview.JarvisWebViewBridge.get_workspace_catalogue(bridge)
