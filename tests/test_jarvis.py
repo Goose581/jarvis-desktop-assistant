@@ -347,6 +347,8 @@ class SpotifySessionControlTests(unittest.TestCase):
         self.assertEqual(calls, ["SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"])
 
     def test_spotify_control_reports_missing_target_session_without_sending_global_key(self):
+        from types import SimpleNamespace
+
         class Manager:
             @staticmethod
             async def request_async():
