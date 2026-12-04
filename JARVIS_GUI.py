@@ -3940,7 +3940,7 @@ class JarvisApp:
         window = tk.Toplevel(self.root)
         window.title("J.A.R.V.I.S. — Smart Setup")
         window.configure(bg=BG)
-        window.geometry("600x580")
+        window.geometry("600x660")
         window.minsize(520, 480)
         window.transient(self.root)
         window.grab_set()
@@ -3949,19 +3949,25 @@ class JarvisApp:
         tk.Label(window, text="Review your local setup. No account, cloud API or additional model download is required here.",
                  bg=BG, fg=MUTED, wraplength=550, justify="left").pack(anchor="w", padx=20, pady=(0, 15))
 
-        def field(label: str, variable: tk.StringVar, values: tuple[str, ...] | list[str]) -> None:
+        def field(label: str, variable: tk.StringVar, values: tuple[str, ...] | list[str],
+                  *, editable: bool = False) -> None:
             tk.Label(window, text=label.upper(), bg=BG, fg=MUTED,
                      font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=20, pady=(8, 3))
             combo = ttk.Combobox(window, textvariable=variable, values=values,
-                                 state="readonly", style="Jarvis.TCombobox")
+                                 state="normal" if editable else "readonly",
+                                 style="Jarvis.TCombobox")
             combo.pack(fill="x", padx=20, ipady=4)
 
         model_var = tk.StringVar(value=assistant.get_model_name())
         context_var = tk.StringVar(value=str(assistant.get_num_ctx()))
         theme_var = tk.StringVar(value=THEME_NAMES.get(self.theme_name, "Midnight Blue"))
         character_var = tk.StringVar(value=self.character_store.active_name())
-        field("Local Ollama model (must already be installed)", model_var, tuple(assistant.MODEL_SUGGESTIONS))
+        geometry_var = tk.StringVar(value=self.root.geometry().split("+")[0])
+        field("Local Ollama model (must already be installed)", model_var,
+              tuple(dict.fromkeys((*assistant.MODEL_SUGGESTIONS, assistant.get_model_name()))),
+              editable=True)
         field("Context window", context_var, tuple(str(value) for value in assistant.SUPPORTED_CONTEXT_SIZES))
+        field("Window size", geometry_var, ("1280x800", "1360x860", "1440x900", "1600x900"))
         field("Appearance theme", theme_var, tuple(THEME_NAMES.values()))
         field("Character profile", character_var, tuple(item["name"] for item in self.character_store.list_profiles()))
         voice_var = tk.BooleanVar(value=self.voice_var.get())
@@ -3977,7 +3983,10 @@ class JarvisApp:
                 chosen, context = assistant.set_runtime_preferences(model_var.get(), int(context_var.get()))
                 selected_theme = THEME_LABEL_TO_KEY.get(theme_var.get(), self.theme_name)
                 self.character_store.set_active(character_var.get())
-                assistant.save_settings(theme=selected_theme)
+                if not re.fullmatch(r"\d{3,4}x\d{3,4}", geometry_var.get()):
+                    raise ValueError("Choose a valid window size.")
+                assistant.save_settings(theme=selected_theme, window_geometry=geometry_var.get())
+                self.root.geometry(geometry_var.get())
                 self.apply_theme(selected_theme)
                 self.voice_var.set(bool(voice_var.get()))
                 assistant.set_voice_enabled(self.voice_var.get())
