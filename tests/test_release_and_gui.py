@@ -966,4 +966,3 @@ class ProductivityFeatureTests(unittest.TestCase):
         self.assertIn("records[:] = (", history)
         self.assertIn("if item.get(\"pinned\")", history)
 
-[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]
