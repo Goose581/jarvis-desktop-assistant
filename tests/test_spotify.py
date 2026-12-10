@@ -175,6 +175,15 @@ class SpotifyMediaControlTests(unittest.TestCase):
         key.assert_not_called()
         self.assertIn("playback wasn't changed", result)
 
+    def test_missing_winrt_support_never_sends_global_media_keys(self):
+        with patch.object(spotify, "spotify_is_running", return_value=True), \
+             patch.object(spotify, "_MediaSessionManager", None), \
+             patch.object(spotify, "_control_spotify_media_session", return_value=None), \
+             patch.object(spotify, "_send_media_key") as global_key:
+            result = spotify.spotify_control("next")
+        global_key.assert_not_called()
+        self.assertIn("media-session support is not installed", result)
+
     def test_control_reports_spotify_session_failure(self):
         with patch.object(spotify, "spotify_is_running", return_value=True), \
              patch.object(spotify, "_control_spotify_media_session", side_effect=OSError("not supported")):

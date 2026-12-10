@@ -534,12 +534,11 @@ def spotify_control(action: str = "open", query: str = "", level: Any = None, **
         accepted = _control_spotify_media_session(selected)
         if accepted is None:
             if _MediaSessionManager is None:
-                # Compatibility fallback for developer/source runs without the
-                # optional WinRT projection. The release build includes it.
-                _send_media_key(selected)
-                accepted = True
-            else:
-                return "Spotify is running, but Windows hasn't exposed its media session yet. Start a track in Spotify and try again."
+                # Never send global media keys: they can control another
+                # player's audio. Fail clearly when Spotify's own session
+                # integration is unavailable.
+                return "Spotify playback controls are unavailable because Windows media-session support is not installed. Rebuild J.A.R.V.I.S. with its included WinRT dependency."
+            return "Spotify is running, but Windows hasn't exposed its media session yet. Start a track in Spotify and try again."
         if not accepted:
             return "Windows found Spotify, but Spotify did not accept that playback command. Check that a track is loaded and try again."
     except Exception as error:
