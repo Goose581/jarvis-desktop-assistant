@@ -1,6 +1,6 @@
 # AGENTS.md — shared context for AI assistants working on J.A.R.V.I.S.
 
-This file is for any AI assistant (Claude, ChatGPT/Codex, others) and for the human owner.
+This file is for any AI assistant (Claude, ChatGPT/Codex, Gemini, others) and for the human owner.
 Read it fully, then read `HANDOFF.md`, before changing anything. Keep both accurate: if you
 learn something here is wrong or out of date, fix it in the same change.
 
@@ -83,7 +83,7 @@ You cannot talk to each other. The owner is the go-between, and the repo is the 
 1. Start by reading this file and `HANDOFF.md`. Check "In progress" so you do not edit the same
    area as someone else.
 2. Work on your own branch, named with your tool as a prefix: `claude/<topic>`,
-   `chatgpt/<topic>`. Never push directly to `main` or `release/*`.
+   `chatgpt/<topic>`, `gemini/<topic>`. Never push directly to `main` or `release/*`.
 3. Keep changes small and focused. Do not reformat, rename or reorganise files you are not
    changing, especially `JARVIS.py` and `JARVIS_GUI.py`. Large files make merge conflicts likely.
 4. Add or update tests for behaviour you change, then run the checks above.

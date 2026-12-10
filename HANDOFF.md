@@ -31,5 +31,8 @@ Format: `- <tool> · <branch> · <what and which files> · started <date>`
 * Tested on Linux only (with `tkinter` stubbed). The timer tests pass. **Not verified on Windows**
   and not run through the real WebView2 UI.
 * Pull request not opened yet; the owner decides when to merge.
+* Added `GEMINI.md` (imports `AGENTS.md`, like `CLAUDE.md`) and listed `gemini/<topic>` as a
+  branch-name prefix in `AGENTS.md`. Not checked against a real Gemini tool; the `@AGENTS.md`
+  import line may need adjusting depending on which Gemini tool is used.
 * Separately, Claude built a throwaway experiment, "jarvis-spike" (a small agent loop with one
   event stream). It is **not in this repo** and nothing here depends on it.
