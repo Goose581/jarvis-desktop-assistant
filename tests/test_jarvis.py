@@ -119,7 +119,7 @@ class TimerSoundTests(unittest.TestCase):
              patch.object(jarvis, "timer_sound_enabled", True):
             result = jarvis.set_timer(1, "Test")
         self.assertIn("test", result.lower())
-        speak.assert_called_once_with("Your Test has finished.")
+        speak.assert_called_once_with("Your Test has finished.", show_in_ui=False)
         alarm.assert_called_once_with()
 
     def test_resource_path_uses_pyinstaller_bundle_root_when_frozen(self):
@@ -226,7 +226,7 @@ class TimerSoundTests(unittest.TestCase):
                 return None
         with patch.object(jarvis.threading, "Timer", ImmediateTimer), \
              patch.object(jarvis, "play_timer_sound", side_effect=lambda: order.append("sound") or True), \
-             patch.object(jarvis, "speak", side_effect=lambda _message: order.append("voice")), \
+             patch.object(jarvis, "speak", side_effect=lambda _message, **_kwargs: order.append("voice")), \
              patch.object(jarvis, "_active_timers", set()):
             result = jarvis.set_timer(0.25, "test")
         self.assertIn("test", result.lower())
@@ -256,7 +256,28 @@ class TimerSoundTests(unittest.TestCase):
             speak.assert_not_called()
             self.assertEqual(len(active), 0)
             created[1].function()
-            speak.assert_called_once_with("Your Timer has finished.")
+            speak.assert_called_once_with("Your Timer has finished.", show_in_ui=False)
+
+    def test_timer_completion_shows_one_gui_message_per_timer(self):
+        class ImmediateTimer:
+            def __init__(self, _interval, function):
+                self.function = function
+                self.daemon = False
+            def start(self):
+                self.function()
+            def cancel(self):
+                pass
+
+        shown = []
+        for alarm_started in (True, False):
+            shown.clear()
+            with patch.object(jarvis.threading, "Timer", ImmediateTimer), \
+                 patch.object(jarvis, "play_timer_sound", return_value=alarm_started), \
+                 patch.object(jarvis, "ui_message_callback", shown.append), \
+                 patch.object(jarvis, "voice_enabled", False), \
+                 patch.object(jarvis, "_active_timers", set()):
+                jarvis.set_timer(1, "Timer")
+            self.assertEqual(shown, ["Your Timer has finished."])
 
     def test_cancelled_timer_does_not_play_sound_or_speak(self):
         class RecordingTimer:

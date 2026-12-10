@@ -469,13 +469,17 @@ def process_image_request(image_path: str | Path, prompt: str) -> str:
     return content
 
 
-def speak(message: str) -> None:
-    """Post a message to the GUI and queue voice output without blocking it."""
+def speak(message: str, *, show_in_ui: bool = True) -> None:
+    """Post a message to the GUI and queue voice output without blocking it.
+
+    Pass show_in_ui=False when the same text has already been shown in the
+    GUI and only the console/voice output is still needed.
+    """
     text = str(message)
     _safe_console_message(f"\n{APP_NAME}: {text}")
 
     callback = ui_message_callback
-    if callback is not None:
+    if show_in_ui and callback is not None:
         try:
             callback(text)
         except Exception as error:
@@ -1419,7 +1423,8 @@ def set_timer(seconds: float, label: str = "Timer") -> str:
 
     def announce_finished() -> None:
         try:
-            speak(completion_message)
+            # finished() already showed this text in the GUI, so only voice it.
+            speak(completion_message, show_in_ui=False)
         except Exception as error:
             log_error("Timer completion announcement failed.", error)
 
