@@ -1,3 +1,31 @@
+## v2.0.0 — WebView2 Command Centre, local controls and Spotify Now Playing
+
+- Promote the Chromium-rendered WebView2 Command Centre to the default interface, with the established Tk interface retained as a recovery route.
+- Keep the midnight-navy, J.A.R.V.I.S. blue and turquoise glass-tech identity; retain the Python assistant backend and local user-data stores.
+- Bring the 45 Workspace tools, Memory Vault, Quick Notes, conversation history, reminders, timer/alarm settings, Voice Studio, model manager and Companion workflows into the modern interface.
+- Route countdown commands through deterministic Python parsing before Ollama, and control Spotify through its own Windows media session.
+- Add a Spotify Now Playing panel showing the current track, artist, album and playback state, refreshed while Spotify controls are open.
+- Keep Spotify-only volume separate from Windows master volume; no Spotify API credentials are required for local transport controls.
+- Isolate timer sound regression tests from the real user's selected alarm so a custom MP3 preference cannot make a bundled-WAV unit test fail.
+- Add regression coverage for Spotify session metadata selection, empty-session handling and the WebView bridge.
+- Align application, launcher, installer, build and Windows CI artifact versions at v2.0.0.
+- Make the Windows build bootstrap use the `py` launcher when the Microsoft Store `python.exe` alias is present but not a working interpreter on PATH.
+- Detect per-user Inno Setup installations as well as machine-wide installs, allowing the build to create the single-file setup installer without requiring an administrator install.
+
+## v1.9.1 — Local timers and Spotify controls
+
+- Route timer commands through deterministic Python parsing before any Ollama processing.
+- Target Spotify's own Windows media session for playback controls.
+- Add tests for custom timer routing and Spotify media-session selection.
+
+## v1.9.0 — Glass-tech interface refinement and alarm reliability
+- Refine the Command Centre with layered glass-inspired surfaces, midnight-navy foundations and J.A.R.V.I.S. blue/turquoise accents, while avoiding a direct Apple/macOS imitation.
+- Keep the current Tkinter rendering honest: the glass effect uses layered solid colours and edge highlights, not true backdrop blur or native acrylic.
+- Accept uppercase characters in imported alarm IDs and add a persistence regression test.
+- Remove the unsupported `pygame.mixer.music.get_length()` call from the MP3 playback fallback; add a regression test that exercises playback without that method.
+- Accept smaller valid saved window dimensions to avoid rejecting legitimate window geometry.
+- Synchronise application, launcher, installer, build and Windows CI artifact versions at v1.9.0.
+
 ## v1.8.0 — GUI redesign and quality update
 - Added focused persistence tests for Quick Notes create/update/delete and reminder due/dismiss/reload behaviour.
 - Added a keyboard-first command palette on Ctrl+K for searching and launching common J.A.R.V.I.S. actions.
@@ -87,3 +115,5 @@
 - Kept Spotify opening, search, play/pause, next and previous controls.
 - Added tests for audio-session filtering, COM lifecycle, percentage validation/clamping, slider wiring, command routing, tool schema and packaging.
 - Documented that a Spotify audio session may not appear until playback starts.
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

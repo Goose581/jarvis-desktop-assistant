@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "1.8.0"
+  #define MyAppVersion "2.0.0"
 #endif
 #define MyAppName "J.A.R.V.I.S."
 
@@ -18,7 +18,8 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=assets\jarvis.ico
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayName=J.A.R.V.I.S. Desktop Assistant
 UninstallDisplayIcon={app}\app\JARVIS.exe
 SetupLogging=yes
@@ -33,7 +34,7 @@ Source: "dist\JARVIS-Launcher.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\update_config.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\JARVIS\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; The official, Authenticode-verified Ollama setup is embedded in the single JARVIS-Setup.exe.
-Source: "vendor\OllamaSetup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
+Source: "vendor\OllamaSetup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: not IsOllamaInstalled
 
 [Icons]
 Name: "{autoprograms}\JARVIS\J.A.R.V.I.S."; Filename: "{app}\JARVIS-Launcher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\app\JARVIS.exe"
@@ -57,3 +58,5 @@ begin
       Result := (ResultCode = 0);
   end;
 end;
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

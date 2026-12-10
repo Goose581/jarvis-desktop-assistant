@@ -1,3 +1,49 @@
+## v2.0.0 - WebView2 Command Centre and Spotify Now Playing
+
+- The modern WebView2 Command Centre is the default interface, with the established Tk interface retained as a recovery option.
+- The refreshed UI brings together chat, the 45-tool Workspace, Memory Vault, Quick Notes, conversation history, reminders, timer and alarm controls, Voice Studio, model management and Companion features.
+- Timer requests are parsed and scheduled in Python before Ollama is called.
+- Spotify playback controls target Spotify's own Windows media session, and the new Now Playing panel displays track, artist, album and playback status.
+- Spotify-only volume controls remain isolated from Windows master volume.
+- The frontend is bundled locally with no remote CDN dependencies. WebView2 security and performance guidance informed the local-only design and startup fallback.
+- This is a development build until Windows packaging and hands-on checks on the target PC pass. Do not publish the release until those checks are complete.
+
+## v1.9.1 — Local timers and targeted Spotify controls
+
+- Route countdown requests through Python before any Ollama request; custom timer wording is handled deterministically.
+- Control Spotify through its own Windows media session for Play/Pause, Next and Previous, rather than global media keys.
+- Add regression coverage for timer independence and Spotify session selection.
+- When verified and ready to publish, set the GitHub tag and title to `v1.9.1` and include the verified update ZIP, SHA-256 checksum and setup installer.
+
+## v1.9.0 — Companion, automation and owner admin expansion
+
+- **Cursor Companion:** a compact always-on-top prompt bar, toggleable with Ctrl+Shift+Space.
+- **Visual Explain:** explicitly drag-select a screen region and send only that crop to the configured local Ollama model. Requires a vision-capable installed model; there is no background or continuous screen capture.
+- **On-screen Helper:** local UI guidance plus bounded resize and scale controls for the J.A.R.V.I.S. window. Other applications remain guide-only; it does not click or change their controls.
+- **Character Profiles:** five built-in response styles and up to eight custom profiles, selected from Voice & Audio. Active style instructions are temporary and are not added to saved chat history.
+- **Local Voice Studio:** discover installed Windows text-to-speech voices, choose voice and speech rate, then test playback. No paid cloud voice API is used.
+- **Contextual Reply Writer:** create a reply draft with a selected tone and optional context using local Ollama. The user reviews and copies the text; J.A.R.V.I.S. never sends it automatically.
+- **Natural-language reminders:** understand relative phrases such as “Remind me to check the build in 3 hours” and “tomorrow morning”, then save them in the existing local reminder store.
+- **Agent Job Centre:** create queued jobs with separate workspace folders, update progress, submit results for review, and explicitly approve completion. Jobs are tracked, not run unattended.
+- **Mood-based Spotify:** choose a mood and open a matching search in the existing Spotify integration; playback still requires the user to choose content in Spotify.
+- **Smart Setup Wizard:** review local model, context size, theme, character profile and voice preference in one guided setup.
+- **Owner Admin Area:** first-run password setup (minimum 12 characters), salted PBKDF2 password hash, temporary lockout after five failed attempts, 15-minute session, and explicit lock/logout. The dashboard reports build-time source line counts, source files, and recent error-like records from the local application log. It deliberately excludes chat transcripts and Memory Vault contents.
+- **Admin statistics:** Windows builds create and bundle `admin_stats.json` from the source tree so the packaged app can show a reliable source-code count even though Python source files are not shipped in the executable folder. The error count is based on records found in the current/rotated log, not a guarantee that every defect is detected.
+- Added automated tests for profile persistence, reminder parsing, window bounds, selected-image handling, local Ollama generation, voice settings, reply prompts, Spotify moods, job approval, admin password hashing/lockout, statistics, and packaging integration.
+
+The admin password is local to this Windows user-data folder. It is a separate app-level gate, not a Windows account identity check; anyone with access to this Windows account and its files could reset or replace the local settings file. Choose the password during first use and do not share it.
+
+## v1.9.0 — Glass-tech interface refinement and alarm reliability
+
+- Refined the Command Centre with a distinctive midnight-navy, blue and turquoise visual identity, layered glass-inspired panes, restrained highlights and less box-like navigation and workspace surfaces.
+- Kept the interface J.A.R.V.I.S.-branded rather than imitating Apple's macOS visual language. The current Tkinter implementation uses layered colours and edge highlights; it does not claim to provide native backdrop blur or Windows acrylic.
+- Fixed imported alarm IDs containing uppercase letters so names such as `custom_My_Alarm_01` can be saved and restored.
+- Fixed the pygame MP3 playback fallback so it no longer calls the unsupported `pygame.mixer.music.get_length()` method before starting playback.
+- Added regression coverage for imported alarm ID persistence and MP3 playback through the pygame fallback.
+- Relaxed saved window geometry validation to accept smaller valid window sizes.
+- Updated application, launcher, installer, build and CI artifact metadata to v1.9.0.
+- When approved and after the Windows build and packaged-app checks pass, publish by setting the GitHub tag and title to `v1.9.0` with the verified update ZIP, SHA-256 checksum and setup installer.
+
 ## v1.8.0 — GUI refresh, reliability improvements and expanded alarm sounds
 
 - Added a keyboard-first command palette on Ctrl+K for searching and launching common J.A.R.V.I.S. actions.
@@ -97,17 +143,26 @@ The desktop interface now supports six switchable palettes (Midnight Blue, Arcti
 - Resilient Ollama local connection discovery through localhost/IPv4/IPv6 and proxy bypass for loopback.
 - Custom midnight-blue and turquoise Command Centre GUI, settings, voice switch, conversation export, copy support and updater.
 - Six selectable app-wide themes with live preview and persistent preference.
-- Searchable Workspace command centre with 30 built-in features, category filters, one-click examples and Ctrl+K command palette.
+- Searchable Workspace command centre with 45 built-in features, category filters, one-click examples and Ctrl+K command palette.
 - Interactive stopwatch and scheduled reminder notifications.
 - Local date/time, converters, text utilities, developer helpers, tasks, bookmarks and snippets in `jarvis_workspace.py`.
+
+
+## Draft v1.9.0 development
+
+The current GUI redesign branch adds a three-panel command interface with left-side navigation, a central Ollama chat workspace and a right-side panel showing real Windows telemetry. The Knowledge Base includes a **Memory Vault**: save only the facts and preferences you choose, organise them by category, pin important items, search, edit or delete them. Pinned notes and notes relevant to a prompt can be supplied to the local model for that request. Memory context is temporary and is not copied into saved conversation history; all vault data remains in the per-user J.A.R.V.I.S. data folder. You can also say or type **“Remember that …”** to save a note, then ask **“What do you remember about me?”** to review saved entries. Nothing is extracted automatically from ordinary chats.
+
+The redesigned interface and Memory Vault are in an open draft pull request and are not part of a published release yet.
+
 
 ## Repository contents
 
 - `JARVIS.py` — assistant logic, deterministic routing, calculator, tools and Ollama connection.
 - `JARVIS_GUI.py` — desktop interface and searchable Workspace command centre.
-- `jarvis_workspace.py` — 30 offline-first feature utilities and bounded persistent stores.
+- `jarvis_workspace.py` — 45 offline-first Workspace utilities and bounded persistent stores.
+- `jarvis_memory.py` — bounded, user-controlled local Memory Vault with relevance-based context retrieval.
 - `jarvis_model_manager.py` — Ollama model listing, streamed downloads, activation and deletion.
-- `jarvis_spotify.py` — Spotify playback/search and Spotify-only Windows audio-session volume controls.
+- `jarvis_spotify.py` — Spotify playback/search, Spotify Now Playing metadata and Spotify-only Windows audio-session volume controls.
 - `launcher.py` — GitHub Releases updater and application launcher.
 - `update_config.json` — GitHub `owner/repository` setting.
 - `build_release.bat` — test, build, ZIP, checksum and installer script.
@@ -144,9 +199,9 @@ Generated files:
 - `dist\JARVIS-Windows.zip.sha256` — package checksum.
 - `output\JARVIS-Setup.exe` — single first-time installer containing J.A.R.V.I.S. and the verified Ollama runtime. Model weights are downloaded later from AI Model Manager.
 
-## Workspace features in v1.7.0
+## Workspace features
 
-Open **Explore Workspace** in the sidebar or press **Ctrl+K**. Search by tool name, category or keyword, filter by category, then launch an example directly in chat or copy its command. The 30 built-in features are:
+Open **Explore Workspace** in the sidebar or press **Ctrl+K**. Search by tool name, category or keyword, filter by category, then launch an example directly in chat or copy its command. The original 30 built-in features are:
 
 1. World clock for IANA timezones.
 2. Timezone converter.
@@ -178,6 +233,21 @@ Open **Explore Workspace** in the sidebar or press **Ctrl+K**. Search by tool na
 28. HEX/RGB/HSL colour converter.
 29. Line-by-line text comparison.
 30. Integer base converter (bases 2–36).
+31. Personal Profile (editable local context: name, timezone, role, priorities and preferences).
+32. Goals & Milestones (target dates, priorities and progress percentages).
+33. Daily Brief (today's tasks, reminders, appointments, goals and unsorted captures).
+34. Quick Capture Inbox (save ideas, notes, tasks and links for later review).
+35. Project Spaces (named projects with descriptions).
+36. Appointment Planner (save events locally and export a standard .ics calendar file).
+37. Meeting Agenda Builder (store ordered topics for upcoming meetings).
+38. Weekly Review (summarise completed tasks, open work, goals and inbox items).
+39. Routine Builder (reusable routines with individually checked steps).
+40. Activity Journal (searchable local text entries).
+41. Decision Log (record project decisions and their rationale).
+42. Reading Queue (save web articles and documentation for later).
+43. Document Library (explicitly add folders; no whole-drive indexing).
+44. Local File Search (read-only search across TXT, Markdown, CSV, JSON and LOG files in selected folders).
+45. Read a Local File (explicitly supply one text-file path to bring its contents into the chat).
 
 The tools are grouped into Time & dates, Calculators, Text & data, Developer tools, Fun & focus, Productivity, Personal library and System. Tasks, reminders, bookmarks and snippets are stored locally under `%LOCALAPPDATA%\JARVIS` (or the per-user application data fallback). Password generation uses Python's cryptographically secure `secrets` API; generated passwords are not saved by J.A.R.V.I.S.
 
@@ -198,9 +268,13 @@ The tools are grouped into Time & dates, Calculators, Text & data, Developer too
 - Detailed app errors are stored at `%LOCALAPPDATA%\JARVIS\jarvis.log`.
 - Use `Diagnose_Ollama.bat` to generate `ollama-diagnostic.txt` when needed.
 
+## Modern WebView2 interface (v2.0.0 development)
+
+The v2.0.0 development branch uses a Chromium-based interface with a blue-to-cyan glass design while keeping the existing Python assistant backend and local data stores. The existing Tk interface remains available as a startup recovery path. See [WEBVIEW2_MIGRATION.md](WEBVIEW2_MIGRATION.md) for the architecture, Windows prerequisites and test checklist. This is not a released or installed update.
+
 ## GitHub Releases and updates
 
-For the current project, use tag and title `v1.8.0`. Build and test on Windows before publishing. Attach `dist\JARVIS-Windows.zip` and `dist\JARVIS-Windows.zip.sha256` for the prompted updater, plus `output\JARVIS-Setup.exe` for first-time installs. The repository must be public for the current unauthenticated updater design.
+For the v2.0.0 development release, set the GitHub tag and title to `v2.0.0` only after the Windows package, checksum, installer and target-PC verification all pass. Attach `dist\JARVIS-Windows.zip` and `dist\JARVIS-Windows.zip.sha256` for the prompted updater, plus `output\JARVIS-Setup.exe` for first-time installs. The repository must be public for the current unauthenticated updater design.
 
 ## Safety and notes
 
@@ -210,3 +284,5 @@ For the current project, use tag and title `v1.8.0`. Build and test on Windows b
 - Timers run only while J.A.R.V.I.S. remains open.
 - Ollama chooses CPU/GPU placement automatically; J.A.R.V.I.S. does not force GPU offload.
 - Settings/logs are stored under `%LOCALAPPDATA%\JARVIS`.
+
+[executed on device: Goose2 (c8eb1b83-2d69-4daa-9335-2e6b52a1ed1d)]

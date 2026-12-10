@@ -1,6 +1,6 @@
 name: Windows checks
 
-on:
+'on':
   push:
   pull_request:
   workflow_dispatch:
@@ -9,12 +9,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-checks-${{ github.ref }}
+  group: "windows-checks-${{ github.ref }}"
   cancel-in-progress: true
 
 jobs:
   tests:
-    name: Python ${{ matrix.python-version }} / Windows
+    name: "Python ${{ matrix.python-version }} / Windows"
     runs-on: windows-latest
     timeout-minutes: 35
     strategy:
@@ -36,26 +36,31 @@ jobs:
         run: python -m pip install -r requirements-build.txt
 
       - name: Compile all Python modules
-        run: python -m compileall -q JARVIS.py JARVIS_GUI.py jarvis_workspace.py jarvis_model_manager.py jarvis_spotify.py launcher.py pyi_rth_stdio.py tests
+        run: python -m compileall -q JARVIS.py JARVIS_GUI.py jarvis_webview.py jarvis_workspace.py jarvis_agentic.py jarvis_companion.py jarvis_model_manager.py jarvis_memory.py jarvis_spotify.py launcher.py pyi_rth_stdio.py tests
+
+      - name: Validate WebView2 frontend
+        run: node tests/validate_webui.js
 
       - name: Run automated tests
         run: python -m unittest discover -s tests -v
 
       - name: Install Inno Setup
-        if: matrix.python-version == '3.13'
+        if: "matrix.python-version == '3.13'"
         run: choco install innosetup --yes --no-progress
         shell: powershell
 
       - name: Build Windows app, update ZIP and installer
-        if: matrix.python-version == '3.13'
+        if: "matrix.python-version == '3.13'"
         run: .\build_release.bat
         shell: cmd
 
-      - name: Upload v1.8.0 Windows packages
-        if: matrix.python-version == '3.13' && success()
+      - name: Upload v2.0.0 Windows packages
+        if: "matrix.python-version == '3.13' && success()"
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-v1.8.0-Windows
+          name: JARVIS-v2.0.0-Windows
+          # The update ZIP already contains dist/JARVIS; do not upload the unpacked
+          # app a second time. Keep only the installer and update package.
           path: |
             dist/JARVIS-Windows.zip
             dist/JARVIS-Windows.zip.sha256

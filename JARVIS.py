@@ -39,7 +39,7 @@ import jarvis_spotify as spotify
 spotify_control = spotify.spotify_control
 
 APP_NAME = "J.A.R.V.I.S."
-APP_VERSION = "1.8.0"
+APP_VERSION = "2.0.0"
 # Recommended lightweight model for J.A.R.V.I.S. on the user's 16 GB DDR3 PC.
 DEFAULT_MODEL = "gemma4:e2b"
 LEGACY_DEFAULT_MODELS = {"llama3.2:1b"}
@@ -127,16 +127,21 @@ def _valid_window_geometry(value: Any) -> bool:
     if not match:
         return False
     width, height = int(match.group(1)), int(match.group(2))
-    return 860 <= width <= 10000 and 620 <= height <= 10000
+    # Tk can report a smaller transient geometry during DPI changes or while
+    # the window is being restored. Keep sensible bounds without rejecting it.
+    return 320 <= width <= 10000 and 240 <= height <= 10000
 
 
 def load_settings() -> dict[str, Any]:
     """Load a small allowlist of preferences; corrupt settings are non-fatal."""
     defaults: dict[str, Any] = {
         "voice_enabled": True,
+        "voice_id": "",
+        "voice_rate": 205,
         "model": DEFAULT_MODEL,
         "num_ctx": DEFAULT_NUM_CTX,
         "window_geometry": "1360x860",
+        "ui_scale_percent": 100,
         "theme": "midnight",
         "timer_sound_enabled": True,
         "timer_sound_id": "classic",
@@ -153,6 +158,12 @@ def load_settings() -> dict[str, Any]:
             voice_value = raw.get("voice_enabled", defaults["voice_enabled"])
             if isinstance(voice_value, bool):
                 defaults["voice_enabled"] = voice_value
+            voice_id = raw.get("voice_id", "")
+            if isinstance(voice_id, str) and len(voice_id) <= 500:
+                defaults["voice_id"] = voice_id
+            voice_rate = raw.get("voice_rate", 205)
+            if isinstance(voice_rate, int) and not isinstance(voice_rate, bool) and 100 <= voice_rate <= 260:
+                defaults["voice_rate"] = voice_rate
             settings_version = raw.get("settings_version", 0)
             if not isinstance(settings_version, int) or isinstance(settings_version, bool):
                 settings_version = 0
@@ -171,6 +182,9 @@ def load_settings() -> dict[str, Any]:
             geometry = raw.get("window_geometry")
             if _valid_window_geometry(geometry):
                 defaults["window_geometry"] = geometry.strip()
+            ui_scale = raw.get("ui_scale_percent", 100)
+            if isinstance(ui_scale, int) and not isinstance(ui_scale, bool) and 75 <= ui_scale <= 200:
+                defaults["ui_scale_percent"] = ui_scale
             theme = raw.get("theme", "midnight")
             if isinstance(theme, str) and theme in SUPPORTED_THEMES:
                 defaults["theme"] = theme
@@ -178,7 +192,7 @@ def load_settings() -> dict[str, Any]:
             if isinstance(timer_sound, bool):
                 defaults["timer_sound_enabled"] = timer_sound
             sound_id = raw.get("timer_sound_id", "classic")
-            if isinstance(sound_id, str) and re.fullmatch(r"[a-z0-9_-]{1,48}", sound_id):
+            if isinstance(sound_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,48}", sound_id):
                 defaults["timer_sound_id"] = sound_id
         except FileNotFoundError:
             pass
@@ -189,7 +203,7 @@ def load_settings() -> dict[str, Any]:
 
 def save_settings(**changes: Any) -> None:
     """Validate and atomically save supported preferences, without write races."""
-    allowed = {"voice_enabled", "model", "num_ctx", "window_geometry", "theme", "timer_sound_enabled", "timer_sound_id"}
+    allowed = {"voice_enabled", "voice_id", "voice_rate", "model", "num_ctx", "window_geometry", "ui_scale_percent", "theme", "timer_sound_enabled", "timer_sound_id"}
     unknown = set(changes) - allowed
     if unknown:
         raise ValueError(f"Unsupported settings: {', '.join(sorted(unknown))}")
@@ -197,7 +211,11 @@ def save_settings(**changes: Any) -> None:
         raise ValueError("voice_enabled must be a boolean.")
     if "timer_sound_enabled" in changes and not isinstance(changes["timer_sound_enabled"], bool):
         raise ValueError("timer_sound_enabled must be a boolean.")
-    if "timer_sound_id" in changes and (not isinstance(changes["timer_sound_id"], str) or not re.fullmatch(r"[a-z0-9_-]{1,48}", changes["timer_sound_id"])):
+    if "voice_id" in changes and (not isinstance(changes["voice_id"], str) or len(changes["voice_id"]) > 500):
+        raise ValueError("The selected speech voice is invalid.")
+    if "voice_rate" in changes and (isinstance(changes["voice_rate"], bool) or not isinstance(changes["voice_rate"], int) or not 100 <= changes["voice_rate"] <= 260):
+        raise ValueError("Speech rate must be a whole number from 100 to 260.")
+    if "timer_sound_id" in changes and (not isinstance(changes["timer_sound_id"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", changes["timer_sound_id"])):
         raise ValueError("The selected alarm sound is invalid.")
     if "model" in changes:
         model = changes["model"]
@@ -211,6 +229,10 @@ def save_settings(**changes: Any) -> None:
             raise ValueError(f"Context length must be one of: {choices}.")
     if "window_geometry" in changes and not _valid_window_geometry(changes["window_geometry"]):
         raise ValueError("The saved window size is invalid.")
+    if "ui_scale_percent" in changes:
+        scale = changes["ui_scale_percent"]
+        if isinstance(scale, bool) or not isinstance(scale, int) or not 75 <= scale <= 200:
+            raise ValueError("Interface scaling must be a whole number from 75% to 200%.")
     if "theme" in changes and changes["theme"] not in SUPPORTED_THEMES:
         raise ValueError(f"Theme must be one of: {', '.join(SUPPORTED_THEMES)}.")
 
@@ -234,6 +256,8 @@ NUM_CTX = int(_settings.get("num_ctx", DEFAULT_NUM_CTX))
 voice_enabled = bool(_settings.get("voice_enabled", True))
 timer_sound_enabled = bool(_settings.get("timer_sound_enabled", True))
 timer_sound_id = str(_settings.get("timer_sound_id", "classic"))
+speech_voice_id = str(_settings.get("voice_id", ""))
+speech_rate = int(_settings.get("voice_rate", 205))
 
 
 def get_app_version() -> str:
@@ -339,6 +363,12 @@ def _speech_worker() -> None:
                 return
             if not voice_enabled:
                 continue
+            if speech_voice_id:
+                try:
+                    engine.setProperty("voice", speech_voice_id)
+                except Exception as voice_error:
+                    log_error("The selected speech voice could not be applied; using the Windows default voice.", voice_error)
+            engine.setProperty("rate", speech_rate)
             engine.say(message)
             engine.runAndWait()
         except Exception as error:
@@ -356,13 +386,100 @@ def _safe_console_message(message: str) -> None:
             pass
 
 
-def speak(message: str) -> None:
-    """Post a message to the GUI and queue voice output without blocking it."""
+def list_speech_voices() -> list[dict[str, str]]:
+    """List locally installed Windows TTS voices through pyttsx3."""
+    try:
+        import pyttsx3
+        engine = pyttsx3.init()
+        voices = []
+        for voice in engine.getProperty("voices") or []:
+            identifier = str(getattr(voice, "id", "") or "")
+            name = str(getattr(voice, "name", "") or identifier)
+            if identifier:
+                voices.append({"id": identifier[:500], "name": name[:120]})
+        try:
+            engine.stop()
+        except Exception:
+            pass
+        return voices
+    except Exception as error:
+        log_error("Could not list locally installed speech voices.", error)
+        return []
+
+
+def set_speech_preferences(voice_id: str = "", rate: int = 205) -> tuple[str, int]:
+    """Persist a locally installed TTS voice and a safe speech rate."""
+    global speech_voice_id, speech_rate
+    if not isinstance(voice_id, str) or len(voice_id) > 500:
+        raise ValueError("The selected speech voice is invalid.")
+    if isinstance(rate, bool) or not isinstance(rate, int) or not 100 <= rate <= 260:
+        raise ValueError("Speech rate must be a whole number from 100 to 260.")
+    save_settings(voice_id=voice_id, voice_rate=rate)
+    speech_voice_id, speech_rate = voice_id, rate
+    return speech_voice_id, speech_rate
+
+
+def generate_local_text(prompt: str, system_prompt: str = "", max_output_tokens: int = 320) -> str:
+    """Generate a text draft with the currently selected local Ollama model."""
+    value = str(prompt).strip()
+    if not value or len(value) > 8_000:
+        raise ValueError("The prompt must contain 1–8,000 characters.")
+    if isinstance(max_output_tokens, bool) or not isinstance(max_output_tokens, int):
+        raise ValueError("The output limit must be a whole number.")
+    client = create_ollama_client()
+    messages = []
+    if system_prompt:
+        messages.append({"role": "system", "content": str(system_prompt)[:2_000]})
+    messages.append({"role": "user", "content": value})
+    response = client.chat(
+        model=MODEL_NAME, messages=messages, keep_alive=OLLAMA_KEEP_ALIVE,
+        options=ollama_chat_options(max_output_tokens),
+    )
+    content = str(getattr(response.message, "content", "") or "").strip()
+    if not content:
+        raise RuntimeError("Ollama returned an empty response.")
+    return content
+
+
+def process_image_request(image_path: str | Path, prompt: str) -> str:
+    """Send one explicitly selected image to a vision-capable local Ollama model."""
+    path = Path(image_path)
+    question = str(prompt).strip()
+    if not question or len(question) > 2_000:
+        raise ValueError("Enter a question with no more than 2,000 characters.")
+    if not path.is_file():
+        raise FileNotFoundError("The selected screen image is no longer available.")
+    if path.stat().st_size > 12 * 1024 * 1024:
+        raise ValueError("The selected image is larger than the 12 MB safety limit.")
+    image_bytes = path.read_bytes()
+    client = create_ollama_client()
+    response = client.chat(
+        model=MODEL_NAME,
+        messages=[
+            {"role": "system", "content": "Describe only what is visible in the user-selected image. Be clear about uncertainty. Do not infer personal identity or sensitive attributes."},
+            {"role": "user", "content": question, "images": [image_bytes]},
+        ],
+        keep_alive=OLLAMA_KEEP_ALIVE,
+        options=ollama_chat_options(384),
+    )
+    content = str(getattr(response.message, "content", "") or "").strip()
+    if not content:
+        raise RuntimeError("The selected Ollama model returned an empty image response.")
+    speak(content)
+    return content
+
+
+def speak(message: str, *, show_in_ui: bool = True) -> None:
+    """Post a message to the GUI and queue voice output without blocking it.
+
+    Pass show_in_ui=False when the same text has already been shown in the
+    GUI and only the console/voice output is still needed.
+    """
     text = str(message)
     _safe_console_message(f"\n{APP_NAME}: {text}")
 
     callback = ui_message_callback
-    if callback is not None:
+    if show_in_ui and callback is not None:
         try:
             callback(text)
         except Exception as error:
@@ -1097,6 +1214,58 @@ def _selected_alarm_path(sound_id: str | None = None) -> Path:
     return _selected_alarm_path("classic")
 
 
+def _mci_command(command: str) -> None:
+    """Send a Unicode command to Windows Media Control Interface (MCI)."""
+    import ctypes
+
+    winmm = ctypes.WinDLL("winmm")
+    send = winmm.mciSendStringW
+    send.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_void_p]
+    send.restype = ctypes.c_uint
+    get_error = winmm.mciGetErrorStringW
+    get_error.argtypes = [ctypes.c_uint, ctypes.c_wchar_p, ctypes.c_uint]
+    get_error.restype = ctypes.c_int
+    response = ctypes.create_unicode_buffer(256)
+    result = send(command, response, len(response), None)
+    if result:
+        detail = ctypes.create_unicode_buffer(256)
+        get_error(result, detail, len(detail))
+        message = detail.value or f"MCI error {result}"
+        raise OSError(message)
+
+
+def _play_mp3_with_mci(path: Path) -> None:
+    """Play MP3 using Windows' native media backend, independent of SDL codecs."""
+    # Close a stale alias left by an interrupted previous playback.
+    try:
+        _mci_command("close jarvis_alarm")
+    except OSError:
+        pass
+    quoted_path = str(path.resolve()).replace('"', '')
+    _mci_command(f'open "{quoted_path}" type mpegvideo alias jarvis_alarm')
+    try:
+        _mci_command("play jarvis_alarm repeat")
+    except Exception:
+        try:
+            _mci_command("close jarvis_alarm")
+        except OSError:
+            pass
+        raise
+
+
+def _play_mp3_with_pygame(path: Path) -> None:
+    """Fallback MP3 player for Windows builds where MCI cannot decode the file."""
+    import pygame
+
+    if not pygame.mixer.get_init():
+        pygame.mixer.init()
+    pygame.mixer.music.load(str(path))
+    # pygame.mixer.music has no get_length() API in pygame-ce/pygame.
+    # Import-time validation checks the MP3 container; playback itself is the
+    # reliable decoder check. Avoid calling a nonexistent API before play().
+    pygame.mixer.music.play(loops=-1)
+
+
 def _stop_audio_backend() -> None:
     """Stop only the backend that actually owns the current alarm stream."""
     global _sound_playback_backend
@@ -1108,6 +1277,16 @@ def _stop_audio_backend() -> None:
     elif backend == "winsound":
         import winsound
         winsound.PlaySound(None, 0)
+    elif backend == "mci":
+        # MCI may already have closed itself after a Windows audio-device change.
+        try:
+            _mci_command("stop jarvis_alarm")
+        except OSError:
+            pass
+        try:
+            _mci_command("close jarvis_alarm")
+        except OSError:
+            pass
 
 
 def _play_alarm_file(path: Path, seconds: float, kind: str) -> bool:
@@ -1124,20 +1303,20 @@ def _play_alarm_file(path: Path, seconds: float, kind: str) -> bool:
             if _sound_playback_backend is not None:
                 _stop_audio_backend()
             if path.suffix.lower() == ".mp3":
-                import pygame
-                if not pygame.mixer.get_init():
-                    pygame.mixer.init()
-                # Some SDL_mixer/MP3 decoder combinations report 0 or -1
-                # for get_length() even after a valid stream has loaded. Treat
-                # those values as unknown rather than rejecting playable MP3s.
-                pygame.mixer.music.load(str(path))
-                duration = pygame.mixer.music.get_length()
-                if duration > 0 and duration < 0.25:
-                    raise ValueError("MP3 audio must be at least 0.25 seconds long.")
-                if duration > 60:
-                    raise ValueError("MP3 audio must be no longer than 60 seconds.")
-                _sound_playback_backend = "pygame"
-                pygame.mixer.music.play(loops=-1)
+                # Prefer Windows' built-in MP3 decoder. This avoids relying on
+                # SDL_mixer codec support being present in a PyInstaller build.
+                try:
+                    _play_mp3_with_mci(path)
+                    _sound_playback_backend = "mci"
+                except Exception as mci_error:
+                    try:
+                        _play_mp3_with_pygame(path)
+                        _sound_playback_backend = "pygame"
+                    except Exception as pygame_error:
+                        raise RuntimeError(
+                            "MP3 playback failed with both Windows Media Control "
+                            f"({mci_error}) and pygame ({pygame_error})."
+                        ) from pygame_error
             else:
                 import winsound
                 winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP | winsound.SND_NODEFAULT)
@@ -1240,9 +1419,12 @@ def set_timer(seconds: float, label: str = "Timer") -> str:
     deadline = time.monotonic() + seconds
     holder: dict[str, threading.Timer] = {}
 
+    completion_message = f"Your {safe_label} has finished."
+
     def announce_finished() -> None:
         try:
-            speak(f"Your {safe_label} has finished.")
+            # finished() already showed this text in the GUI, so only voice it.
+            speak(completion_message, show_in_ui=False)
         except Exception as error:
             log_error("Timer completion announcement failed.", error)
 
@@ -1254,7 +1436,18 @@ def set_timer(seconds: float, label: str = "Timer") -> str:
             if timer is not None:
                 _active_timers.discard(timer)
 
+        # Timer callbacks run on a worker thread. Queue the visible message
+        # through the GUI callback rather than touching Tk from this thread.
+        callback = ui_message_callback
+        if callback is not None:
+            try:
+                callback(completion_message)
+            except Exception as error:
+                log_error("Could not display the timer completion message.", error)
+
         try:
+            # Respect the saved sound preference; failures are logged by
+            # play_timer_sound while disabled sound remains intentionally silent.
             alarm_started = play_timer_sound()
         except Exception as error:
             log_error("Timer completion sound failed.", error)
@@ -1316,13 +1509,18 @@ def format_duration(seconds: float) -> str:
 
 
 def extract_timer_seconds(user_input: str) -> float | None:
-    """Parse common timer phrasing without treating unrelated durations as timers."""
-    text = str(user_input).strip().lower()
-    duration = r"(\d+(?:\.\d+)?)\s*-?\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)"
+    """Parse timer commands locally, without needing an Ollama response."""
+    text = re.sub(r"\s+", " ", str(user_input).strip().casefold())
+    text = re.sub(r"[.!?]+$", "", text).strip()
+    text = re.sub(r"\s+please$", "", text).strip()
+    duration = r"(\d+(?:\.\d+)?)\s*-?\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d)"
+    polite = r"(?:(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?)?"
     patterns = (
-        rf"(?:please\s+)?(?:set|start|create)\s+(?:a\s+)?timer\s+(?:for|in)\s+{duration}\s*[.!]?",
-        rf"(?:please\s+)?(?:set|start|create)\s+(?:a\s+)?{duration}\s+timer\s*[.!]?",
-        rf"(?:please\s+)?timer\s+(?:for|in)\s+{duration}\s*[.!]?",
+        rf"{polite}(?:set|start|create|make)\s+(?:me\s+)?(?:a\s+)?(?:custom\s+)?timer\s+(?:for|in|of)\s+{duration}",
+        rf"{polite}(?:set|start|create|make)\s+(?:me\s+)?(?:a\s+)?(?:custom\s+)?{duration}\s+(?:custom\s+)?timer",
+        rf"{polite}(?:custom\s+)?timer\s*(?:for|in|:)?\s*{duration}",
+        rf"{polite}(?:start|begin|create)\s+(?:a\s+)?(?:custom\s+)?countdown\s+(?:for|in)\s+{duration}",
+        rf"{polite}countdown\s*(?:for|in|:)?\s*{duration}",
     )
     match = None
     for pattern in patterns:
@@ -1333,14 +1531,15 @@ def extract_timer_seconds(user_input: str) -> float | None:
         return None
     value = float(match.group(1))
     unit = match.group(2)
-    multiplier = (
-        1 if unit.startswith(("second", "sec"))
-        else 60 if unit.startswith(("minute", "min"))
-        else 3600 if unit.startswith(("hour", "hr"))
-        else 86400
-    )
-    # Preserve out-of-range/overflowing values so set_timer() can give a
-    # clear local rejection instead of letting the language model guess.
+    if unit in {"s", "sec", "secs"} or unit.startswith("second"):
+        multiplier = 1
+    elif unit in {"m", "min", "mins"} or unit.startswith("minute"):
+        multiplier = 60
+    elif unit in {"h", "hr", "hrs"} or unit.startswith("hour"):
+        multiplier = 3600
+    else:
+        multiplier = 86400
+    # Keep oversized values for set_timer() to reject with a clear local message.
     return value * multiplier
 
 
@@ -1981,7 +2180,7 @@ OLLAMA_TOOL_SCHEMAS: list[dict[str, Any]] = [
     _ollama_tool("type_text", "Paste the exact supplied text into the currently focused application.",
                  {"text": {"type": "string", "description": "The complete exact text to paste."}}, ("text",)),
     _ollama_tool("cancel_timers", "Cancel all active timers.", {}),
-    _ollama_tool("workspace_action", "Use one of J.A.R.V.I.S.'s 25 deterministic Workspace utilities. Pass the user's action as a concise command, preserving any exact text or values.",
+    _ollama_tool("workspace_action", "Use one of J.A.R.V.I.S.'s 45 deterministic Workspace utilities. Pass the user's action as a concise command, preserving any exact text or values.",
                  {"command": {"type": "string", "description": "A Workspace command such as 'Convert 5 miles to km', 'Generate a UUID', or 'List my tasks'."}}, ("command",)),
     _ollama_tool("spotify_control", "Control Spotify: open, play/pause, skip tracks, search, set or adjust Spotify-only volume, check volume, or mute/unmute Spotify. Volume changes use Spotify's own Windows audio session and never change the system master volume or other apps.",
                  {"action": {"type": "string", "description": "One of open, play_pause, next, previous, search, get_volume, set_volume, volume_up, volume_down, mute or unmute."}, "query": {"type": "string", "description": "Optional music search phrase. Required when action is search."}, "level": {"type": "number", "description": "Optional Spotify volume percentage (0-100) for set_volume, or adjustment amount for volume_up/volume_down."}}, ("action",)),
@@ -2017,6 +2216,14 @@ def _handle_direct_request(user_input: str) -> str | None:
     """Return a direct result for deterministic tasks; None means ask the AI."""
     cleaned = user_input.strip()
     lowered = cleaned.lower()
+
+    # Timers are deterministic local actions: handle them before any other
+    # integrations, tool selection, conversation context or Ollama.
+    timer_seconds = extract_timer_seconds(cleaned)
+    if timer_seconds is not None:
+        return set_timer(timer_seconds)
+    if re.fullmatch(r"\s*(?:please\s+)?(?:cancel|stop)\s+(?:(?:all|my)\s+)?timers?\s*", lowered):
+        return cancel_timers()
 
     spotify_result = spotify.handle_spotify_command(cleaned)
     if spotify_result is not None:
@@ -2061,12 +2268,6 @@ def _handle_direct_request(user_input: str) -> str | None:
 
     if is_time_request(cleaned):
         return get_current_time()
-
-    timer_seconds = extract_timer_seconds(cleaned)
-    if timer_seconds is not None:
-        return set_timer(timer_seconds)
-    if re.fullmatch(r"\s*(?:please\s+)?cancel\s+(?:all\s+)?timers?\s*[.!]?\s*", lowered):
-        return cancel_timers()
 
     if re.fullmatch(r"\s*(?:please\s+)?open\s+(?:my\s+)?notes?\s*[.!]?\s*", lowered):
         return open_notes()
@@ -2243,3 +2444,4 @@ if __name__ == "__main__":
         if prompt.lower() in {"quit", "exit", "goodbye"}:
             break
         process_user_request(prompt, default_history)
+
