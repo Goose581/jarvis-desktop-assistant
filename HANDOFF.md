@@ -4,7 +4,7 @@ Read `AGENTS.md` first. Newest entries go at the top of "Log". Keep entries shor
 
 ## In progress
 
-- ChatGPT · chatgpt/spotify-safety-and-reliability · Spotify playback isolation and focused reliability audit; `jarvis_spotify.py`, `tests/test_spotify.py`, `HANDOFF.md` · started 2026-12-10
+_Nothing currently in progress; implementation committed to this branch._
 
 ## Known issues
 
@@ -16,4 +16,9 @@ Read `AGENTS.md` first. Newest entries go at the top of "Log". Keep entries shor
 
 ## Log
 
-_No completed ChatGPT work yet._
+### 2026-12-10 · ChatGPT
+
+* Created `chatgpt/spotify-safety-and-reliability` from `release/v2.0.0`.
+* Removed the Spotify playback fallback that sent global Windows media keys when WinRT was unavailable. This fallback could control another media player while J.A.R.V.I.S. claimed it was controlling Spotify. The code now returns an explicit unavailable message instead.
+* Added a regression test ensuring the global media-key helper is not called when Spotify's own Windows media-session integration is unavailable.
+* Automated checks and Windows playback verification: pending at handoff update time. **Not verified on Windows yet.**
