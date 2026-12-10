@@ -21,4 +21,4 @@ _Nothing currently in progress; implementation committed to this branch._
 * Created `chatgpt/spotify-safety-and-reliability` from `release/v2.0.0`.
 * Removed the Spotify playback fallback that sent global Windows media keys when WinRT was unavailable. This fallback could control another media player while J.A.R.V.I.S. claimed it was controlling Spotify. The code now returns an explicit unavailable message instead.
 * Added a regression test ensuring the global media-key helper is not called when Spotify's own Windows media-session integration is unavailable.
-* Automated checks and Windows playback verification: pending at handoff update time. **Not verified on Windows yet.**
+* GitHub Actions run [#672](https://github.com/Goose581/jarvis-desktop-assistant/actions/runs/48646799667) passed on Windows with Python 3.13 and 3.14: compileall, WebView2 validation and automated tests passed; the Python 3.13 job also built and uploaded the Windows package artifact. **Spotify playback was not manually verified on the owner's PC.**
