@@ -1058,6 +1058,8 @@ def open_notes(**kwargs: Any) -> str:
 
 
 _active_timers: set[threading.Timer] = set()
+# Label and monotonic deadline for each running timer, guarded by _timer_lock.
+_timer_details: dict[threading.Timer, tuple[str, float]] = {}
 _timer_lock = threading.Lock()
 MAX_ACTIVE_TIMERS = 25
 
@@ -1430,6 +1432,7 @@ def set_timer(seconds: float, label: str = "Timer") -> str:
             timer = holder.get("timer")
             if timer is not None:
                 _active_timers.discard(timer)
+                _timer_details.pop(timer, None)
 
         # Timer callbacks run on a worker thread. Queue the visible message
         # through the GUI callback rather than touching Tk from this thread.
@@ -1468,11 +1471,13 @@ def set_timer(seconds: float, label: str = "Timer") -> str:
         if len(_active_timers) >= MAX_ACTIVE_TIMERS:
             return f"You already have {MAX_ACTIVE_TIMERS} active timers. Cancel some before adding another."
         _active_timers.add(timer)
+        _timer_details[timer] = (safe_label, deadline)
     try:
         timer.start()
     except RuntimeError as error:
         with _timer_lock:
             _active_timers.discard(timer)
+            _timer_details.pop(timer, None)
         log_error("Could not start the timer.", error)
         return "I couldn't start that timer. Please try again."
     return f"I've set a {safe_label.lower()} for {format_duration(seconds)}."
@@ -1484,10 +1489,24 @@ def get_active_timer_count() -> int:
         return sum(1 for timer in _active_timers if timer.is_alive())
 
 
+def get_timer_status() -> str:
+    """Describe every running timer and how long it has left."""
+    with _timer_lock:
+        details = sorted(_timer_details.values(), key=lambda item: item[1])
+    if not details:
+        return "You have no active timers."
+    now = time.monotonic()
+    lines = [f"{label}: {format_duration(max(1.0, deadline - now))} left" for label, deadline in details]
+    if len(lines) == 1:
+        return lines[0] + "."
+    return f"You have {len(lines)} timers. " + "; ".join(lines) + "."
+
+
 def cancel_timers(**kwargs: Any) -> str:
     with _timer_lock:
         timers = list(_active_timers)
         _active_timers.clear()
+        _timer_details.clear()
     for timer in timers:
         timer.cancel()
     return f"Cancelled {len(timers)} active timer(s)." if timers else "There are no active timers."
@@ -1536,6 +1555,37 @@ def extract_timer_seconds(user_input: str) -> float | None:
         multiplier = 86400
     # Keep oversized values for set_timer() to reject with a clear local message.
     return value * multiplier
+
+
+_TIMER_UNIT_SECONDS = (
+    (("s", "sec", "secs"), 1), (("m", "min", "mins"), 60), (("h", "hr", "hrs"), 3600),
+)
+
+
+def extract_labelled_timer(user_input: str) -> tuple[float, str] | None:
+    """Parse "set a pasta timer for 10 minutes" into (600.0, "Pasta timer")."""
+    text = re.sub(r"\s+", " ", str(user_input).strip().casefold())
+    text = re.sub(r"[.!?]+$", "", text).strip()
+    text = re.sub(r"\s+please$", "", text).strip()
+    polite = r"(?:(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?)?"
+    match = re.fullmatch(
+        rf"{polite}(?:set|start|create|make)\s+(?:me\s+)?(?:a|an|my)\s+"
+        r"([a-z][a-z' -]{0,40}?)\s+timer\s+(?:for|in|of)\s+"
+        r"(\d+(?:\.\d+)?)\s*-?\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d)",
+        text,
+    )
+    if match is None:
+        return None
+    label = match.group(1).strip(" -'")
+    if not label or label in {"custom", "new", "quick", "short", "long"}:
+        return None
+    unit = match.group(3)
+    seconds = 86400
+    for names, size in _TIMER_UNIT_SECONDS:
+        if unit in names or unit.startswith({1: "second", 60: "minute", 3600: "hour"}[size]):
+            seconds = size
+            break
+    return float(match.group(2)) * seconds, label[:1].upper() + label[1:] + " timer"
 
 
 def _normalise_ollama_host(host: str) -> str:
@@ -2217,6 +2267,16 @@ def _handle_direct_request(user_input: str) -> str | None:
     timer_seconds = extract_timer_seconds(cleaned)
     if timer_seconds is not None:
         return set_timer(timer_seconds)
+    labelled_timer = extract_labelled_timer(cleaned)
+    if labelled_timer is not None:
+        return set_timer(labelled_timer[0], labelled_timer[1])
+    if re.fullmatch(
+        r"(?:how\s+(?:long|much\s+time)\s+(?:is\s+)?(?:left|remaining)(?:\s+on\s+(?:my|the)\s+timers?)?"
+        r"|(?:what|which)\s+timers?(?:\s+do\s+i\s+have|\s+are\s+(?:running|active))?"
+        r"|(?:list|show|check)\s+(?:my\s+)?timers?|timer\s+status)",
+        re.sub(r"[.!?]+$", "", lowered).strip(),
+    ):
+        return get_timer_status()
     if re.fullmatch(r"\s*(?:please\s+)?(?:cancel|stop)\s+(?:(?:all|my)\s+)?timers?\s*", lowered):
         return cancel_timers()
 

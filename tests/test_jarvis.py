@@ -654,6 +654,52 @@ class RoutingTests(unittest.TestCase):
         self.assertIsNone(jarvis.extract_timer_seconds("Remind me sometime"))
         self.assertEqual(jarvis.format_duration(3661), "1 hour 1 minute 1 second")
 
+    def test_labelled_timer_parser(self):
+        cases = {
+            "set a pasta timer for 10 minutes": (600, "Pasta timer"),
+            "Please start a tea timer in 3 mins": (180, "Tea timer"),
+            "could you make me a laundry timer for 1.5 hours": (5400, "Laundry timer"),
+            "set a half-time timer for 45 seconds": (45, "Half-time timer"),
+        }
+        for text, expected in cases.items():
+            self.assertEqual(jarvis.extract_labelled_timer(text), expected, text)
+        for text in ["set a timer for 5 minutes", "set a custom timer for 5 minutes",
+                     "set a pasta timer", "what is a pasta timer for 10 minutes",
+                     "set a pasta timer for 10 parsecs"]:
+            self.assertIsNone(jarvis.extract_labelled_timer(text), text)
+
+    def test_labelled_timer_status_and_cancel(self):
+        with patch.object(jarvis, "_active_timers", set()), patch.object(jarvis, "_timer_details", {}):
+            self.assertEqual(jarvis.get_timer_status(), "You have no active timers.")
+            self.assertEqual(jarvis._handle_direct_request("how long is left on my timer?"),
+                             "You have no active timers.")
+            self.assertIn("pasta timer for 10 minutes",
+                          jarvis._handle_direct_request("set a pasta timer for 10 minutes"))
+            self.assertEqual(jarvis._handle_direct_request("how long is left"), "Pasta timer: 10 minutes left.")
+            jarvis._handle_direct_request("set a timer for 2 hours")
+            status = jarvis._handle_direct_request("what timers do I have")
+            self.assertTrue(status.startswith("You have 2 timers. Pasta timer:"), status)
+            self.assertIn("Timer: 2 hours left", status)
+            self.assertIn("Cancelled 2", jarvis._handle_direct_request("cancel all timers"))
+            self.assertEqual(jarvis.get_timer_status(), "You have no active timers.")
+
+    def test_finished_timer_leaves_the_status_list(self):
+        class ImmediateTimer:
+            def __init__(self, _interval, function):
+                self.function = function
+                self.daemon = False
+            def start(self):
+                self.function()
+            def cancel(self):
+                pass
+
+        with patch.object(jarvis.threading, "Timer", ImmediateTimer), \
+             patch.object(jarvis, "play_timer_sound", return_value=False), \
+             patch.object(jarvis, "speak"), \
+             patch.object(jarvis, "_active_timers", set()), patch.object(jarvis, "_timer_details", {}):
+            jarvis.set_timer(1, "Tea timer")
+            self.assertEqual(jarvis.get_timer_status(), "You have no active timers.")
+
     def test_timer_parser_accepts_natural_variants(self):
         cases = {
             "start a timer in 30 seconds": 30,
